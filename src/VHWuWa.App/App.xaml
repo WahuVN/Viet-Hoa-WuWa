@@ -14,51 +14,56 @@
             <FontFamily x:Key="WahuHeadingFontFamily">pack://application:,,,/Fonts/#Lexend</FontFamily>
 
             <!-- Chữ luôn sáng, đọc rõ trên nền tối -->
-            <Style TargetType="TextBlock">
+            <Style x:Key="Wahu.BaseText" TargetType="TextBlock">
                 <Setter Property="FontFamily" Value="{StaticResource WahuAppFontFamily}" />
                 <Setter Property="FontWeight" Value="Normal" />
                 <Setter Property="FontSize" Value="14" />
-                <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+                <Setter Property="Foreground" Value="{DynamicResource Wahu.Text}" />
                 <Setter Property="TextOptions.TextFormattingMode" Value="Ideal" />
                 <Setter Property="TextOptions.TextRenderingMode" Value="ClearType" />
             </Style>
+            <Style TargetType="TextBlock" BasedOn="{StaticResource Wahu.BaseText}" />
             <!-- Explicitly opt-in for ordinary WPF buttons. The default Wpf.Ui
                  styles for ui:Button must remain intact (especially disabled buttons).
                  Theme brushes automatically follow the light/dark setting. -->
             <Style x:Key="WahuStandardButtonStyle" TargetType="{x:Type Button}">
                 <Setter Property="MinHeight" Value="36" />
-                <Setter Property="Padding" Value="12,7" />
+                <Setter Property="Padding" Value="12,6" />
                 <Setter Property="Cursor" Value="Hand" />
                 <Setter Property="FontFamily" Value="{StaticResource WahuAppFontFamily}" />
-                <Setter Property="FontSize" Value="13.5" />
-                <Setter Property="FontWeight" Value="Medium" />
-                <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+                <Setter Property="FontSize" Value="14" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+                <Setter Property="Foreground" Value="{DynamicResource Wahu.Text}" />
                 <Setter Property="Background" Value="{DynamicResource Wahu.ButtonSecondary}" />
-                <Setter Property="BorderBrush" Value="{DynamicResource Wahu.Border}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource Wahu.ButtonBorder}" />
+                <Setter Property="VerticalAlignment" Value="Center" />
                 <Setter Property="Template">
                     <Setter.Value>
                         <ControlTemplate TargetType="{x:Type Button}">
-                            <Border x:Name="Surface" CornerRadius="7"
+                            <Border x:Name="Surface" CornerRadius="8"
                                     Background="{TemplateBinding Background}"
                                     BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1"
                                     Padding="{TemplateBinding Padding}" SnapsToDevicePixels="True">
-                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
+                                <ContentPresenter x:Name="LabelContent" TextElement.Foreground="{TemplateBinding Foreground}" HorizontalAlignment="Center" VerticalAlignment="Center"
                                                   RecognizesAccessKey="True" />
                             </Border>
                             <ControlTemplate.Triggers>
                                 <Trigger Property="IsMouseOver" Value="True">
                                     <Setter TargetName="Surface" Property="BorderBrush"
-                                            Value="{DynamicResource TextFillColorSecondaryBrush}" />
+                                            Value="{DynamicResource Wahu.Accent}" />
                                 </Trigger>
                                 <Trigger Property="IsPressed" Value="True">
                                     <Setter TargetName="Surface" Property="Opacity" Value="0.80" />
                                 </Trigger>
                                 <Trigger Property="IsKeyboardFocused" Value="True">
                                     <Setter TargetName="Surface" Property="BorderBrush"
-                                            Value="{DynamicResource TextFillColorPrimaryBrush}" />
+                                            Value="{DynamicResource Wahu.Text}" />
                                 </Trigger>
                                 <Trigger Property="IsEnabled" Value="False">
-                                    <Setter TargetName="Surface" Property="Opacity" Value="0.52" />
+                                    <Setter TargetName="Surface" Property="Background" Value="{DynamicResource Wahu.DisabledSurface}" />
+                                    <Setter Property="Foreground" Value="{DynamicResource Wahu.DisabledText}" />
+                                    <Setter TargetName="LabelContent" Property="Opacity" Value="0.76" />
+                                    <Setter TargetName="Surface" Property="BorderBrush" Value="{DynamicResource Wahu.Border}" />
                                     <Setter Property="Cursor" Value="Arrow" />
                                 </Trigger>
                             </ControlTemplate.Triggers>
@@ -77,7 +82,7 @@
                 <Setter Property="BorderBrush" Value="{DynamicResource Wahu.Border}" />
                 <Setter Property="BorderThickness" Value="1" />
                 <Setter Property="HeadersVisibility" Value="Column" />
-                <Setter Property="RowHeight" Value="34" />
+                <Setter Property="RowHeight" Value="36" />
                 <Setter Property="FontFamily" Value="{StaticResource WahuAppFontFamily}" />
                 <Setter Property="FontSize" Value="13" />
                 <Setter Property="IsReadOnly" Value="True" />

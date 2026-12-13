@@ -30,9 +30,11 @@ public partial class MainViewModel : ObservableObject
 
     [ObservableProperty] private bool _hasUpdate;
     [ObservableProperty] private bool _hasDeltaPak;
+    [ObservableProperty] private bool _showUpdateBanner;
     [ObservableProperty] private string _latestVersion = "";
     [ObservableProperty] private string _updateTitle = "";
     [ObservableProperty] private string _updateNotes = "";
+    [ObservableProperty] private string _updateNotesSummary = "";
     [ObservableProperty] private double _updateProgress;
     [ObservableProperty] private bool _isUpdating;
     [ObservableProperty] private string _updateStatusMessage = "";
@@ -83,10 +85,10 @@ public partial class MainViewModel : ObservableObject
         var v = _detect.Validate(path);
         GameOk = v.IsValid;
         GameStatus = !v.IsValid ? "Đường dẫn game chưa hợp lệ"
-            : R29MountedPak.IsInstalled(path) ? "Đã cài PAK PC R29"
+            : R29MountedPak.IsInstalled(path) ? "Đã cài PAK PC R65"
             : (R29MountedPak.ReleaseRequired(AppContext.BaseDirectory)
                 || R29MountedPak.PackagePresent(AppContext.BaseDirectory))
-                ? "Sẵn sàng ghi đè PAK R29"
+                ? "Sẵn sàng ghi đè PAK R65"
                 : "Thư mục game hợp lệ";
     }
 
@@ -130,6 +132,7 @@ public partial class MainViewModel : ObservableObject
                 CurrentUpdateManifest = null;
                 HasUpdate = false;
                 HasDeltaPak = false;
+                ShowUpdateBanner = false;
                 UpdateStatus = "Không kiểm tra được";
                 UpdateStatusMessage = r.Message;
             }
@@ -138,39 +141,55 @@ public partial class MainViewModel : ObservableObject
                 CurrentUpdateManifest = r.Manifest;
                 LatestVersion = r.Manifest.Version;
                 HasDeltaPak = r.Manifest.HasDeltaPak;
-                UpdateTitle = $"🎉 Đã có bản cập nhật mới v{r.Manifest.Version}!";
+                UpdateTitle = $"Có bản cập nhật mới v{r.Manifest.Version}";
                 UpdateNotes = string.IsNullOrWhiteSpace(r.Manifest.ReleaseNotes)
                     ? "Có phiên bản mới được phát hành. Bấm nút bên dưới để tự động tải và cập nhật ngay."
-                    : r.Manifest.ReleaseNotes;
+                    : ReleaseNotesFormatter.PlainText(r.Manifest.ReleaseNotes);
+                UpdateNotesSummary = ReleaseNotesFormatter.Summary(UpdateNotes);
                 HasUpdate = true;
+                ShowUpdateBanner = true;
                 UpdateStatus = $"Có bản mới v{r.Manifest.Version}";
                 UpdateStatusMessage = r.Message;
 
                 // AutoCheckUpdate vẫn phải báo khi thật sự có bản mới; "silent" chỉ
                 // ẩn lỗi mạng và thông báo "đã mới nhất" lúc khởi động.
-                var promptMsg = $"Đã tìm thấy bản cập nhật mới v{r.Manifest.Version}!\n\n"
-                                + $"Ghi chú:\n{UpdateNotes}\n\n"
-                                + "Bạn có muốn tự động tải và cài đặt bản cập nhật ngay bây giờ không?";
-                var ask = System.Windows.MessageBox.Show(
-                    promptMsg,
-                    "VHWuWa — Cập Nhật",
-                    System.Windows.MessageBoxButton.YesNo,
-                    System.Windows.MessageBoxImage.Information);
+                var promptMsg = $"Phiên bản hiện tại: {AppVersion}\nPhiên bản mới: v{r.Manifest.Version}\n\n"
+                                + UpdateNotes + "\n\nỨng dụng sẽ xác minh gói tải trước khi cập nhật.";
+                var ask = VHWuWa.App.Services.WahuDialog.Show(
+                    promptMsg, "Có bản cập nhật mới",
+                    System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Information,
+                    System.Windows.MessageBoxResult.No, "Cập nhật ngay", "Để sau");
 
                 if (ask == System.Windows.MessageBoxResult.Yes)
                     _ = ApplyUpdateAsync();
             }
             else
             {
-                CurrentUpdateManifest = null;
+                CurrentUpdateManifest = r.Manifest;
                 HasUpdate = false;
-                HasDeltaPak = false;
-                UpdateStatus = "Đã là bản mới nhất";
-                UpdateStatusMessage = r.Message;
-                if (!silent)
+                LatestVersion = r.Manifest?.Version ?? AppVersion.TrimStart('v', 'V');
+                var needsR65Payload = r.Manifest is { HasDeltaPak: true }
+                    && R29MountedPak.ReleaseRequired(AppContext.BaseDirectory)
+                    && !R29MountedPak.PackageVerified(AppContext.BaseDirectory);
+                HasDeltaPak = needsR65Payload;
+                ShowUpdateBanner = needsR65Payload;
+                UpdateStatus = needsR65Payload ? "Có bản dịch R65 mới" : "Đã là bản mới nhất";
+                UpdateStatusMessage = needsR65Payload
+                    ? "Ứng dụng đã là bản mới nhất; tải thêm gói R65 để hoàn tất Việt hóa."
+                    : r.Message;
+                if (needsR65Payload && silent)
                 {
-                    System.Windows.MessageBox.Show(
-                        "Bạn đang sử dụng phiên bản mới nhất.",
+                    // The user already accepted the app update. Finish R65 content
+                    // automatically after the lightweight bridge relaunches; keep the
+                    // "Bản dịch" button visible as a retry path if the download fails.
+                    _ = ApplyDeltaPakUpdateAsync();
+                }
+                else if (!silent)
+                {
+                    VHWuWa.App.Services.WahuDialog.Show(
+                        needsR65Payload
+                            ? "Ứng dụng đã là bản mới nhất. Bấm \"Bản dịch\" để tải gói R65 còn thiếu."
+                            : "Bạn đang sử dụng phiên bản mới nhất.",
                         "VHWuWa — Cập Nhật",
                         System.Windows.MessageBoxButton.OK,
                         System.Windows.MessageBoxImage.Information);
@@ -186,7 +205,7 @@ public partial class MainViewModel : ObservableObject
             UpdateStatusMessage = "Không thể kiểm tra cập nhật: " + ex.Message;
             if (!silent)
             {
-                System.Windows.MessageBox.Show(
+                VHWuWa.App.Services.WahuDialog.Show(
                     "Không thể kiểm tra cập nhật:\n" + ex.Message,
                     "VHWuWa — Lỗi Cập Nhật",
                     System.Windows.MessageBoxButton.OK,
@@ -223,7 +242,11 @@ public partial class MainViewModel : ObservableObject
         {
             var appDir = AppContext.BaseDirectory;
             var contentDir = Path.Combine(appDir, "content");
-            // Do not overwrite the live content directory while a second PAK is still downloading.
+            var r65Mode = R29MountedPak.ReleaseRequired(appDir);
+            var publishDir = r65Mode
+                ? Path.Combine(contentDir, R29MountedPak.ResourceVersion)
+                : contentDir;
+            // Do not overwrite live content while a payload is still downloading.
             Directory.CreateDirectory(pakStaging);
             var verifiedPaks = new List<PakContentBatchPublisher.Payload>();
 
@@ -240,7 +263,9 @@ public partial class MainViewModel : ObservableObject
                 if (!rEn.Success)
                     throw new Exception("Lỗi tải bản dịch EN: " + rEn.Error);
                 verifiedPaks.Add(new PakContentBatchPublisher.Payload(
-                    "WuWaVH_EN_99_P.pak", destEn, CurrentUpdateManifest.PakEnSha256));
+                    r65Mode ? R29MountedPak.ArchiveName : "WuWaVH_EN_99_P.pak",
+                    destEn,
+                    CurrentUpdateManifest.PakEnSha256));
             }
 
             if (!string.IsNullOrWhiteSpace(pakHvUrl))
@@ -260,7 +285,9 @@ public partial class MainViewModel : ObservableObject
             }
 
             UpdateStatusMessage = "Đã xác minh PAK, đang thay thế an toàn...";
-            PakContentBatchPublisher.Publish(contentDir, verifiedPaks);
+            PakContentBatchPublisher.Publish(publishDir, verifiedPaks);
+            if (r65Mode && !R29MountedPak.PackageVerified(appDir))
+                throw new InvalidDataException("PAK R65 tải xong nhưng không khớp package canonical.");
 
             var gamePath = _settings.Settings.GamePath;
             var appliedToGame = false;
@@ -290,13 +317,17 @@ public partial class MainViewModel : ObservableObject
             HasUpdate = VersionComparer.IsNewer(
                 CurrentUpdateManifest.Version,
                 Assembly.GetEntryAssembly()?.GetName().Version?.ToString(3) ?? "0.0.0");
+            HasDeltaPak = r65Mode && !R29MountedPak.PackageVerified(appDir);
+            ShowUpdateBanner = HasUpdate || HasDeltaPak;
             UpdateStatus = HasUpdate
                 ? $"Đã cập nhật dữ liệu v{CurrentUpdateManifest.Version} · còn bản app mới"
-                : $"Đã cập nhật dữ liệu v{CurrentUpdateManifest.Version}";
+                : HasDeltaPak
+                    ? "Gói R65 vẫn chưa hoàn tất"
+                    : $"Đã cập nhật dữ liệu v{CurrentUpdateManifest.Version}";
             _settings.Settings.LastUpdateCheck = DateTimeOffset.UtcNow;
             _settings.Save();
 
-            System.Windows.MessageBox.Show(
+            VHWuWa.App.Services.WahuDialog.Show(
                 $"Đã cập nhật nhanh tệp Việt hóa lên bản v{CurrentUpdateManifest.Version} thành công!\n\n"
                 + (appliedToGame
                     ? "Bản dịch mới đã được áp dụng vào game. Bạn có thể mở game để sử dụng."
@@ -309,7 +340,7 @@ public partial class MainViewModel : ObservableObject
         {
             _log.Error("Update", "Lỗi cập nhật nhanh: " + ex.Message, ex);
             UpdateStatusMessage = "Lỗi cập nhật nhanh: " + ex.Message;
-            System.Windows.MessageBox.Show("Cập nhật nhanh thất bại:\n" + ex.Message, "WuWa Việt Hóa", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Error);
+            VHWuWa.App.Services.WahuDialog.Show("Cập nhật nhanh thất bại:\n" + ex.Message, "WuWa Việt Hóa", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Error);
         }
         finally
         {
@@ -337,7 +368,7 @@ public partial class MainViewModel : ObservableObject
         if (!File.Exists(bundledUpdater))
         {
             UpdateStatusMessage = "Bản hiện tại thiếu VHWuWa.Updater.exe; không thể tự cập nhật.";
-            System.Windows.MessageBox.Show(
+            VHWuWa.App.Services.WahuDialog.Show(
                 UpdateStatusMessage,
                 "VHWuWa — Lỗi Cập Nhật",
                 System.Windows.MessageBoxButton.OK,
@@ -401,11 +432,11 @@ public partial class MainViewModel : ObservableObject
 
             using var updaterProcess = Process.Start(startInfo)
                 ?? throw new InvalidOperationException("Không mở được VHWuWa.Updater.exe.");
-            if (!await WaitForUpdaterReadyAsync(updaterProcess, readyFile, TimeSpan.FromSeconds(10)))
+            if (!await WaitForUpdaterReadyAsync(updaterProcess, readyFile, TimeSpan.FromSeconds(180)))
             {
                 TryStopUpdater(updaterProcess);
                 throw new InvalidOperationException(
-                    "Updater không xác nhận sẵn sàng; ứng dụng hiện tại vẫn được giữ nguyên.");
+                    "Updater không xác nhận sẵn sàng sau 180 giây xác minh gói; ứng dụng hiện tại vẫn được giữ nguyên.");
             }
             handoffStarted = true;
             System.Windows.Application.Current.Shutdown();
@@ -414,7 +445,7 @@ public partial class MainViewModel : ObservableObject
         {
             _log.Error("Update", "Lỗi tự động cập nhật: " + ex.Message, ex);
             UpdateStatusMessage = "Lỗi tự động cập nhật: " + ex.Message;
-            System.Windows.MessageBox.Show(
+            VHWuWa.App.Services.WahuDialog.Show(
                 "Lỗi tự động cập nhật:\n" + ex.Message,
                 "WuWa Việt Hóa",
                 System.Windows.MessageBoxButton.OK,

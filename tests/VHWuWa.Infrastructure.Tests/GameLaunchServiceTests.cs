@@ -29,14 +29,35 @@ public sealed class GameLaunchServiceTests
     }
 
     [Fact]
-    public void GetOfficialLauncherPath_FallsBackToLegacyGameWrapper()
+    public void GetOfficialLauncherPath_FallsBackToExistingLegacyGameWrapper()
+    {
+        var temp = Path.Combine(Path.GetTempPath(), "vhwuwa-launch-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(temp);
+        var wrapper = Path.Combine(temp, "Wuthering Waves.exe");
+        File.WriteAllBytes(wrapper, Array.Empty<byte>());
+        try
+        {
+            var service = new GameLaunchService(new TestLogService());
+            Assert.Equal(wrapper, service.GetOfficialLauncherPath(temp, includeStandardInstall: false));
+        }
+        finally
+        {
+            Directory.Delete(temp, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void GetOfficialLauncherPath_WhenNoLauncherOrWrapper_DoesNotPretendClientIsOfficial()
     {
         var temp = Path.Combine(Path.GetTempPath(), "vhwuwa-launch-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(temp);
         try
         {
             var service = new GameLaunchService(new TestLogService());
-            Assert.Equal(Path.Combine(temp, "Wuthering Waves.exe"), service.GetOfficialLauncherPath(temp));
+            // Disable global discovery so this assertion is deterministic on developer machines
+            // that already have the official Kuro launcher installed.
+            var result = service.GetOfficialLauncherPath(temp, includeStandardInstall: false);
+            Assert.Equal(string.Empty, result);
         }
         finally
         {

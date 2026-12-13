@@ -81,13 +81,23 @@ public partial class App : Application
         ApplyTheme(Services.GetRequiredService<ISettingsService>().Settings.Theme);
         var mainWindow = Services.GetRequiredService<MainWindow>();
         ApplyWindowIcon(mainWindow);
-        // Signal health only after WPF has rendered main window content, not merely after Show().
+        // Updater health must not depend on ContentRendered. On some machines heavy
+        // media/render initialization can delay that event long enough for an older updater
+        // to roll back a perfectly healthy new process. Loaded proves the window and WPF
+        // dispatcher are alive; the updater still waits 1.5 s and verifies the process stays up.
+        mainWindow.Loaded += (_, _) =>
+        {
+            // Health must be the first update-side effect so old public updaters can commit
+            // the small bridge package before any large R65 asset is downloaded.
+            CompleteUpdateStartup(e.Args);
+            if (!e.Args.Contains("--ui-qa-preview", StringComparer.OrdinalIgnoreCase))
+                _ = CompleteReleaseBootstrapAsync(mainWindow, e.Args);
+        };
+
         mainWindow.ContentRendered += (_, _) =>
         {
-            CompleteUpdateStartup(e.Args);
-            // Deactivate only verified v3.0.18 content files after the R29
-            // app has rendered; preserve originals outside the app directory.
-            // Never mutate the source tree while previewing the UI.
+            // Keep non-essential migration after the first render so it can never block the
+            // update health handshake.
             if (!e.Args.Contains("--ui-qa-preview", StringComparer.OrdinalIgnoreCase))
                 _ = Task.Run(MigrateVerifiedLegacyContent);
         };
@@ -135,8 +145,8 @@ public partial class App : Application
         // Keep radio buttons, sliders, focus and progress in the same neutral palette
         // as the PC interface. This changes only presentation, not control behavior.
         var wahuAccent = t == ApplicationTheme.Dark
-            ? Color.FromRgb(0xB5, 0xAA, 0xEE)
-            : Color.FromRgb(0x76, 0x60, 0xB5);
+            ? Color.FromRgb(0x9F, 0xD6, 0xDF)
+            : Color.FromRgb(0x35, 0x7D, 0x91);
         ApplicationAccentColorManager.Apply(wahuAccent, t, false);
     }
 
@@ -184,6 +194,84 @@ public partial class App : Application
         {
             try { Services.GetService<ILogService>()?.Warn(
                 "Update", "R29 migration skipped: " + ex.Message); } catch { }
+        }
+    }
+
+    private static async Task CompleteReleaseBootstrapAsync(Window mainWindow, string[] args)
+    {
+        if (!ReleaseAssetBootstrapper.NeedsBootstrapQuick(AppContext.BaseDirectory)) return;
+
+        try
+        {
+            Services.GetService<ILogService>()?.Info(
+                "Update", "Đang hoàn tất bridge v3.0.31: R65 PAK + updater đầy đủ.");
+
+            var result = await ReleaseAssetBootstrapper.EnsureAsync(AppContext.BaseDirectory);
+            if (!result.Success)
+            {
+                Services.GetService<ILogService>()?.Warn(
+                    "Update", "Bootstrap R65 chưa hoàn tất: " + result.Message);
+                WahuDialog.Show(
+                    "Ứng dụng đã lên v3.0.31 nhưng chưa tải xong dữ liệu R65/updater đầy đủ.\n\n"
+                    + result.Message
+                    + "\n\nHãy kiểm tra mạng rồi mở lại ứng dụng; hệ thống sẽ tự tiếp tục và không xóa dữ liệu cũ không xác minh.",
+                    "WuWa Việt Hóa — Chưa hoàn tất cập nhật",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            Services.GetService<ILogService>()?.Info("Update", result.Message);
+            if (!result.Changed) return;
+
+            // The old updater normally exits shortly after seeing health. Waiting here avoids
+            // restarting the completed app while that old transaction is still committing.
+            await WaitForUpdateParentExitAsync(args, TimeSpan.FromMinutes(3));
+
+            var executable = Environment.ProcessPath
+                ?? Path.Combine(AppContext.BaseDirectory, "VHWuWa.exe");
+            var startInfo = new ProcessStartInfo(executable)
+            {
+                UseShellExecute = true,
+                WorkingDirectory = AppContext.BaseDirectory
+            };
+            Process.Start(startInfo);
+            Current.Shutdown();
+        }
+        catch (Exception ex)
+        {
+            try { Services.GetService<ILogService>()?.Warn("Update", "Bootstrap R65 lỗi: " + ex.Message); }
+            catch { }
+        }
+    }
+
+    private static async Task WaitForUpdateParentExitAsync(string[] args, TimeSpan timeout)
+    {
+        var options = ParseArguments(args);
+        if (!options.TryGetValue("update-updater-pid", out var pidText)
+            || !int.TryParse(pidText, out var pid) || pid <= 0) return;
+
+        try
+        {
+            using var updater = Process.GetProcessById(pid);
+            if (options.TryGetValue("update-updater-start-ticks", out var ticksText)
+                && long.TryParse(ticksText, out var expectedTicks)
+                && updater.StartTime.ToUniversalTime().Ticks != expectedTicks)
+                return;
+
+            using var cts = new CancellationTokenSource(timeout);
+            await updater.WaitForExitAsync(cts.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            // Do not kill an updater from the new app. It owns rollback/commit state.
+        }
+        catch (ArgumentException)
+        {
+            // Updater already exited.
+        }
+        catch (InvalidOperationException)
+        {
+            // Updater exited while inspected.
         }
     }
 

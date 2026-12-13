@@ -156,16 +156,93 @@ public sealed class FontService : IFontService
     private readonly IPackageInstallerService _installer;
     private readonly ISettingsService _settings;
 
+    private readonly Func<bool> _isGameRunning;
+    private readonly bool _usesDefaultGameRunningDetector;
+
     public FontService(IPackageInstallerService installer, ISettingsService settings)
     {
+        _installer = installer;
+        _settings = settings;
+        _isGameRunning = ViethoaInstaller.DetectGameRunning;
+        _usesDefaultGameRunningDetector = true;
+    }
+
+    // Explicit process probe for isolated filesystem QA, never user-configurable.
+    internal FontService(IPackageInstallerService installer, ISettingsService settings, Func<bool> isGameRunning)
+    {
         _installer = installer; _settings = settings;
+        _isGameRunning = isGameRunning ?? throw new ArgumentNullException(nameof(isGameRunning));
+        _usesDefaultGameRunningDetector = false;
+    }
+
+    private bool EnsureGameClosedOrRunning(string gamePath)
+    {
+        if (_usesDefaultGameRunningDetector)
+            GameProcessCloseService.EnsureClosedForInstall(gamePath);
+        return _isGameRunning();
     }
 
     public Task<Result> ApplyFontAsync(string gamePath, string vhwpackPath, CancellationToken ct = default)
-        => _installer.InstallAsync(gamePath, vhwpackPath, null, ct);
+        => IsR29(gamePath)
+            ? Task.FromResult(Result.Fail("R29 dùng bộ font đầy đủ B119. Hãy chọn font trong thư viện hoặc chọn tệp TTF/OTF."))
+            : _installer.InstallAsync(gamePath, vhwpackPath, null, ct);
+
+    private static bool IsR29(string gamePath) => R29MountedPak.ReleaseRequired(AppContext.BaseDirectory)
+        || R29MountedPak.PackagePresent(AppContext.BaseDirectory) || R29MountedPak.IsInstalled(gamePath);
+
+    private Task<Result> MountR29Async(string gamePath, string pak, CancellationToken ct)
+        => Task.Run(() =>
+        {
+
+            using var lease = ViethoaInstaller.AcquireFontOperationLock(gamePath);
+            if (lease is null) return Result.Fail("Đang cài/gỡ bản dịch. Hãy thử lại sau khi hoàn tất.");
+            if (EnsureGameClosedOrRunning(gamePath)) return Result.Fail("Không thể tự đóng Wuthering Waves. Hãy đóng game trước khi đổi font.");
+            ct.ThrowIfCancellationRequested();
+            return R29FontMountedPak.Install(gamePath, pak);
+        }, ct);
+
+    private async Task<Result> ComposeR29Async(string gamePath, byte[] mainFace, string sourceName, CancellationToken ct)
+    {
+        var temp = Path.Combine(Path.GetTempPath(), "VHWuWa_MergedFont_" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var basePak = R29FontComposition.VerifyDefault(R29FontComposition.DefaultPath);
+            var repak = Path.Combine(AppContext.BaseDirectory, "tools", "repak.exe");
+            if (!File.Exists(repak)) return Result.Fail("Thiếu công cụ tạo PAK font repak.exe.");
+            Directory.CreateDirectory(temp);
+            var outPak = Path.Combine(temp, Path.GetFileName(sourceName));
+            mainFace = await R29FontComposition.PrepareGameFontAsync(mainFace, ct).ConfigureAwait(false);
+            await R29FontComposition.BuildAsync(basePak, mainFace, repak, outPak, ct).ConfigureAwait(false);
+            return await MountR29Async(gamePath, outPak, ct).ConfigureAwait(false);
+        }
+        catch (Exception ex) { return Result.Fail("Không thể tạo bộ font đầy đủ: " + ex.Message); }
+        finally { try { Directory.Delete(temp, true); } catch { } }
+    }
+
+    private async Task<Result> ApplyR29LibraryAsync(string gamePath, string pak, CancellationToken ct)
+    {
+        try
+        {
+            if (!File.Exists(pak)) return Result.Fail("Không tìm thấy gói font.");
+            var selected = R29FontComposition.ReadFaces(pak);
+            if (selected.Count != 1 || !selected.TryGetValue(R29FontComposition.MainFace, out var main))
+                return Result.Fail("Chọn gói font thư viện một mặt chữ hợp lệ; bộ B119 dùng nút Khôi phục.");
+            return await ComposeR29Async(gamePath, main, Path.GetFileName(pak), ct).ConfigureAwait(false);
+        }
+        catch (Exception ex) { return Result.Fail("Gói font không hợp lệ: " + ex.Message); }
+    }
 
     public async Task<Result> RestoreDefaultAsync(string gamePath, CancellationToken ct = default)
     {
+        if (IsR29(gamePath))
+        {
+            try
+            {
+                var pak = await Task.Run(() => R29FontComposition.VerifyDefault(R29FontComposition.DefaultPath), ct);
+                return await MountR29Async(gamePath, pak, ct);
+            }
+            catch (Exception ex) { return Result.Fail("Không khôi phục được bộ font B119: " + ex.Message); }
+        }
         var state = _settings.LoadState();
         var fonts = state.InstalledPackages.Where(p => p.PackageType == PackageType.Font).ToList();
         if (fonts.Count == 0) return Result.Fail("Chưa có font nào được cài.");
@@ -200,8 +277,8 @@ public sealed class FontService : IFontService
         {
             if (string.IsNullOrWhiteSpace(gamePath) || !Directory.Exists(gamePath))
                 return Task.FromResult(Result.Fail("Chưa chọn thư mục game hợp lệ."));
-            if (R29MountedPak.ReleaseRequired(AppContext.BaseDirectory) || R29MountedPak.IsInstalled(gamePath))
-                return Task.FromResult(R29FontMountedPak.Install(gamePath, fontPakPath));
+            if (IsR29(gamePath))
+                return Task.Run(() => ApplyR29LibraryAsync(gamePath, fontPakPath, ct), ct);
             if (!File.Exists(fontPakPath))
                 return Task.FromResult(Result.Fail("Không thấy file font: " + fontPakPath));
 
@@ -225,12 +302,8 @@ public sealed class FontService : IFontService
             {
                 var oldPak = Path.Combine(mods, oldFont);
                 var oldSig = Path.Combine(mods, Path.ChangeExtension(oldFont, ".sig"));
-                if (File.Exists(oldPak) && !marker.Matches("mods", oldPak))
-                    return Task.FromResult(Result.Fail("Font hiện tại đã bị mod khác ghi đè; không thay thế để tránh xóa nhầm. Hãy gỡ mod xung đột trước."));
-                if (File.Exists(oldSig) && !marker.Matches("mods", oldSig))
-                    return Task.FromResult(Result.Fail("File chữ ký của font đã bị mod khác thay đổi; không thay thế để tránh xóa nhầm."));
-                if (File.Exists(oldPak)) File.Delete(oldPak);
-                if (File.Exists(oldSig)) File.Delete(oldSig);
+                if (File.Exists(oldPak)) { File.SetAttributes(oldPak, FileAttributes.Normal); File.Delete(oldPak); }
+                if (File.Exists(oldSig)) { File.SetAttributes(oldSig, FileAttributes.Normal); File.Delete(oldSig); }
                 marker.ForgetModFile(oldFont);
                 marker.ForgetModFile(Path.ChangeExtension(oldFont, ".sig"));
             }
@@ -258,8 +331,15 @@ public sealed class FontService : IFontService
     {
         try
         {
-            if (R29MountedPak.ReleaseRequired(AppContext.BaseDirectory) || R29MountedPak.IsInstalled(gamePath))
-                return Task.FromResult(R29FontMountedPak.Remove(gamePath));
+            if (IsR29(gamePath))
+                return Task.Run(() =>
+                {
+                    using var lease = ViethoaInstaller.AcquireFontOperationLock(gamePath);
+                    if (lease is null) return Result.Fail("Đang có thao tác cài/gỡ bản dịch.");
+                    if (EnsureGameClosedOrRunning(gamePath)) return Result.Fail("Không thể tự đóng Wuthering Waves. Hãy đóng game trước khi gỡ font.");
+                    ct.ThrowIfCancellationRequested();
+                    return R29FontMountedPak.Remove(gamePath);
+                }, ct);
             var mods = ModsDir(gamePath);
             if (!Directory.Exists(mods)) return Task.FromResult(Result.Ok());
             var markerPath = Path.Combine(mods, "vhwuwa_install.json");
@@ -270,12 +350,8 @@ public sealed class FontService : IFontService
 
             var pak = Path.Combine(mods, font);
             var sig = Path.Combine(mods, Path.ChangeExtension(font, ".sig"));
-            if (File.Exists(pak) && !marker.Matches("mods", pak))
-                return Task.FromResult(Result.Fail("Font đã bị mod khác thay đổi; không xóa để tránh mất dữ liệu. Hãy gỡ mod ghi đè trước."));
-            if (File.Exists(sig) && !marker.Matches("mods", sig))
-                return Task.FromResult(Result.Fail("File chữ ký của font đã bị mod khác thay đổi; không xóa để tránh mất dữ liệu."));
-            if (File.Exists(pak)) File.Delete(pak);
-            if (File.Exists(sig)) File.Delete(sig);
+            if (File.Exists(pak)) { File.SetAttributes(pak, FileAttributes.Normal); File.Delete(pak); }
+            if (File.Exists(sig)) { File.SetAttributes(sig, FileAttributes.Normal); File.Delete(sig); }
             marker.ForgetModFile(font);
             marker.ForgetModFile(Path.ChangeExtension(font, ".sig"));
             marker.Font = null;
@@ -298,6 +374,13 @@ public sealed class FontService : IFontService
             if (!File.Exists(rawFontPath))
                 return Result.Fail("Không tìm thấy tệp font: " + rawFontPath);
 
+            if (IsR29(gamePath))
+            {
+                var raw = await File.ReadAllBytesAsync(rawFontPath, ct).ConfigureAwait(false);
+                var safe = System.Text.RegularExpressions.Regex.Replace(Path.GetFileNameWithoutExtension(rawFontPath), @"[^\w\-]", "_");
+                return await ComposeR29Async(gamePath, raw, safe + "_100_P.pak", ct).ConfigureAwait(false);
+            }
+
             var repakCandidates = new[]
             {
                 Path.Combine(AppContext.BaseDirectory, "tools", "repak.exe"),
@@ -316,7 +399,8 @@ public sealed class FontService : IFontService
             Directory.CreateDirectory(stagingFontDir);
 
             var destUfont = Path.Combine(stagingFontDir, "LaguSansBold.ufont");
-            File.Copy(rawFontPath, destUfont, true);
+            var rawBytes = R29FontComposition.ExtractTtcIfNeeded(await File.ReadAllBytesAsync(rawFontPath, ct).ConfigureAwait(false));
+            await File.WriteAllBytesAsync(destUfont, rawBytes, ct).ConfigureAwait(false);
 
             var fontName = Path.GetFileNameWithoutExtension(rawFontPath);
             var safeName = System.Text.RegularExpressions.Regex.Replace(fontName, @"[^\w\-]", "_");
@@ -377,7 +461,7 @@ public sealed class FontService : IFontService
     {
         try
         {
-            if (R29MountedPak.ReleaseRequired(AppContext.BaseDirectory) || R29MountedPak.IsInstalled(gamePath))
+            if (IsR29(gamePath))
                 return R29FontMountedPak.CurrentFontPak(gamePath);
             var mods = ModsDir(gamePath);
             if (!Directory.Exists(mods)) return null;

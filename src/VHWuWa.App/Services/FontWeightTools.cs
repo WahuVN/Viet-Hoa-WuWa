@@ -81,14 +81,18 @@ public static class FontWeightTools
         var script = scriptCandidates.FirstOrDefault(File.Exists);
         var packagedExe = Path.Combine(AppContext.BaseDirectory, "tools", "font-weight-instance.exe");
 
-        var fileInfo = new FileInfo(fontPath);
+        var sourceBytes = await File.ReadAllBytesAsync(fontPath, ct);
+        var sourceHash = Convert.ToHexString(SHA256.HashData(sourceBytes));
+        var compilerHash = File.Exists(packagedExe)
+            ? Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(packagedExe)))
+            : script is null ? "missing" : Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(script)));
         var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
-            Path.GetFullPath(fontPath) + ":" + fileInfo.Length + ":" + fileInfo.LastWriteTimeUtc.Ticks + ":" + weight)))[..20];
+            sourceHash + ":" + compilerHash + ":" + weight)))[..20];
         var cacheDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "VHWuWa", "FontInstances");
         Directory.CreateDirectory(cacheDir);
         var output = Path.Combine(cacheDir, $"{Path.GetFileNameWithoutExtension(fontPath)}_{weight}_{hash}.ttf");
-        if (File.Exists(output) && new FileInfo(output).Length > 128)
+        if (File.Exists(output) && new FileInfo(output).Length > 128 && Inspect(output) is { IsVariable: false } cached && cached.Default == weight)
             return output;
 
         // Public releases carry a self-contained compiler: players need no Python.
@@ -105,10 +109,15 @@ public static class FontWeightTools
             using var proc = Process.Start(psi) ?? throw new InvalidOperationException("Không chạy được bộ tạo font.");
             var outTask = proc.StandardOutput.ReadToEndAsync(ct);
             var errTask = proc.StandardError.ReadToEndAsync(ct);
-            await proc.WaitForExitAsync(ct);
+            try { await proc.WaitForExitAsync(ct); }
+            catch (OperationCanceledException)
+            {
+                try { if (!proc.HasExited) proc.Kill(true); } catch { }
+                throw;
+            }
             var outText = await outTask;
             var errText = await errTask;
-            if (proc.ExitCode == 0 && File.Exists(output) && new FileInfo(output).Length > 128)
+            if (proc.ExitCode == 0 && File.Exists(output) && new FileInfo(output).Length > 128 && Inspect(output) is { IsVariable: false } generated && generated.Default == weight)
                 return output;
             throw new InvalidOperationException("Bộ tạo font trả về lỗi: " +
                 (string.IsNullOrWhiteSpace(errText) ? outText : errText).Trim());
@@ -136,10 +145,15 @@ public static class FontWeightTools
                 using var proc = Process.Start(psi) ?? throw new InvalidOperationException("Không chạy được Python.");
                 var stdout = proc.StandardOutput.ReadToEndAsync(ct);
                 var stderr = proc.StandardError.ReadToEndAsync(ct);
-                await proc.WaitForExitAsync(ct);
+                try { await proc.WaitForExitAsync(ct); }
+            catch (OperationCanceledException)
+            {
+                try { if (!proc.HasExited) proc.Kill(true); } catch { }
+                throw;
+            }
                 var outText = await stdout;
                 var errorText = await stderr;
-                if (proc.ExitCode == 0 && File.Exists(output) && new FileInfo(output).Length > 128)
+                if (proc.ExitCode == 0 && File.Exists(output) && new FileInfo(output).Length > 128 && Inspect(output) is { IsVariable: false } generated && generated.Default == weight)
                     return output;
                 lastError = string.IsNullOrWhiteSpace(errorText) ? outText : errorText;
                 if (lastError.Contains("No module named", StringComparison.OrdinalIgnoreCase))

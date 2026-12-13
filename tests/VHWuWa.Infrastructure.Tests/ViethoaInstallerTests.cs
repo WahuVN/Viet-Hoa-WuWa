@@ -49,31 +49,11 @@ public sealed class ViethoaInstallerTests : IDisposable
         Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(file)));
 
     private async Task<Result> InstallWithConsentAsync(string gamePath,
-        NameVariant variant, bool withFont)
-    {
-        var possibleConflicts = _viet.FindConflicts(gamePath);
-        if (possibleConflicts.Count > 0)
-        {
-            var quarantined = _viet.QuarantineConflicts(gamePath);
-            Assert.True(quarantined.Success, quarantined.Error);
-            Assert.NotNull(quarantined.Value);
-            Assert.True(File.Exists(Path.Combine(
-                quarantined.Value!.QuarantineDirectory, "quarantine-manifest.json")));
-        }
-        return await _viet.InstallAsync(gamePath, variant, withFont);
-    }
+        NameVariant variant, bool withFont) =>
+        await _viet.InstallAsync(gamePath, variant, withFont);
 
-    private async Task<Result> UpdateWithConsentAsync(string gamePath, NameVariant variant)
-    {
-        var possibleConflicts = _viet.FindConflicts(gamePath);
-        if (possibleConflicts.Count > 0)
-        {
-            var quarantined = _viet.QuarantineConflicts(gamePath);
-            Assert.True(quarantined.Success, quarantined.Error);
-            Assert.NotNull(quarantined.Value);
-        }
-        return await _viet.UpdateTranslationPakAsync(gamePath, variant);
-    }
+    private async Task<Result> UpdateWithConsentAsync(string gamePath, NameVariant variant) =>
+        await _viet.UpdateTranslationPakAsync(gamePath, variant);
 
     private string Mods => Path.Combine(_paks, "~WuWaMods");
 
@@ -96,79 +76,88 @@ public sealed class ViethoaInstallerTests : IDisposable
         if (File.Exists(marker)) File.Delete(marker);
     }
 
+    private string SeedManualQuarantineArchive(params (string FullPath, string Content)[] items)
+    {
+        var qRoot = Path.Combine(_work, "quarantine");
+        var qDir = Path.Combine(qRoot, "2026-12-06_00-00-00_manual");
+        Directory.CreateDirectory(qDir);
+        var filesJson = new List<object>();
+        foreach (var (fullPath, content) in items)
+        {
+            var rel = Path.GetRelativePath(_game, fullPath);
+            var staged = Path.Combine(qDir, rel);
+            Directory.CreateDirectory(Path.GetDirectoryName(staged)!);
+            File.WriteAllText(staged, content);
+            filesJson.Add(new
+            {
+                originalPath = rel,
+                sha256 = TestSha256(staged),
+                originalAttributes = (int)FileAttributes.Normal
+            });
+        }
+        var manifest = new
+        {
+            schemaVersion = 1,
+            gamePath = Path.GetFullPath(_game),
+            quarantinedAt = DateTimeOffset.Now,
+            files = filesJson
+        };
+        File.WriteAllText(Path.Combine(qDir, "quarantine-manifest.json"),
+            System.Text.Json.JsonSerializer.Serialize(manifest));
+        return qDir;
+    }
+
     [Fact]
-    public void LegacyDeleteApi_QuarantinesUnknownMods_AndRestoresExactHash()
+    public void LegacyDeleteApi_PermanentlyDeletesUnknownMods_WithoutQuarantine()
     {
         var folder = Path.Combine(_paks, "~mods");
         Directory.CreateDirectory(folder);
         var foreign = Path.Combine(folder, "CustomMod_100_P.pak");
         var stock = Path.Combine(_paks, "pakchunk0optional-WindowsNoEditor.sig");
-        File.WriteAllText(foreign, "FOREIGN_MOD_MUST_BE_RECOVERABLE");
-        var sha = TestSha256(foreign);
+        File.WriteAllText(foreign, "FOREIGN_MOD_DELETED_DIRECTLY");
         var stockSha = TestSha256(stock);
 
         var cleanup = _viet.DeleteConflicts(_game);
         Assert.True(cleanup.Success, cleanup.Error);
         Assert.Equal(1, cleanup.Value);
         Assert.False(File.Exists(foreign));
-        var backup = _viet.LastQuarantineDirectory;
-        Assert.NotNull(backup);
-        var archived = Path.Combine(backup!, Path.GetRelativePath(_game, foreign));
-        Assert.Equal(sha, TestSha256(archived));
-        Assert.True(File.Exists(Path.Combine(backup, "quarantine-manifest.json")));
-
-        var restored = _viet.RestoreQuarantine(_game, backup);
-        Assert.True(restored.Success, restored.Error);
-        Assert.Equal(1, restored.Value);
-        Assert.Equal(sha, TestSha256(foreign));
+        Assert.Null(_viet.LastQuarantineDirectory);
         Assert.Equal(stockSha, TestSha256(stock));
-        Assert.Equal(sha, TestSha256(archived)); // backup remains
     }
 
     [Fact]
     public void RestoreQuarantine_RefusesToOverwriteNewMod()
     {
         var foreign = Path.Combine(_win64, "winhttp.dll");
-        File.WriteAllText(foreign, "ORIGINAL_FOREIGN_LOADER");
-        var archive = _viet.QuarantineConflicts(_game);
-        Assert.True(archive.Success, archive.Error);
-        Assert.False(File.Exists(foreign));
+        var backupDir = SeedManualQuarantineArchive((foreign, "ORIGINAL_FOREIGN_LOADER"));
         File.WriteAllText(foreign, "NEWER_MOD_SHOULD_SURVIVE");
 
-        var restored = _viet.RestoreQuarantine(_game, archive.Value!.QuarantineDirectory);
+        var restored = _viet.RestoreQuarantine(_game, backupDir);
 
         Assert.False(restored.Success);
         Assert.Equal("NEWER_MOD_SHOULD_SURVIVE", File.ReadAllText(foreign));
         Assert.Equal("ORIGINAL_FOREIGN_LOADER", File.ReadAllText(
-            Path.Combine(archive.Value.QuarantineDirectory, Path.GetRelativePath(_game, foreign))));
+            Path.Combine(backupDir, Path.GetRelativePath(_game, foreign))));
     }
 
     [Fact]
     public void RestoreQuarantine_BlocksWhileR29MountActive_ThenRestoresAfterDeactivation()
     {
         var oldMod = Path.Combine(_paks, "~mods", "OldTranslation_99_P.pak");
-        Directory.CreateDirectory(Path.GetDirectoryName(oldMod)!);
-        File.WriteAllText(oldMod, "OLD_USER_TRANSLATION");
-        var hash = TestSha256(oldMod);
+        var backupDir = SeedManualQuarantineArchive((oldMod, "OLD_USER_TRANSLATION"));
+        var hash = TestSha256(Path.Combine(backupDir, Path.GetRelativePath(_game, oldMod)));
 
-        var saved = _viet.QuarantineConflicts(_game);
-        Assert.True(saved.Success, saved.Error);
-        Assert.False(File.Exists(oldMod));
-
-        // Even an incomplete R29 install may have an activation sidecar in Mount.
         var mount = Path.Combine(_game, "Client", "Saved", "Resources", "3.8.0",
             "Mount", "wahuviethoa.txt");
         Directory.CreateDirectory(Path.GetDirectoryName(mount)!);
         File.WriteAllText(mount, "::Mount::\\r\\nINCOMPLETE_QA\\r\\n");
 
-        var blocked = _viet.RestoreQuarantine(_game, saved.Value!.QuarantineDirectory);
+        var blocked = _viet.RestoreQuarantine(_game, backupDir);
         Assert.False(blocked.Success);
         Assert.False(File.Exists(oldMod));
-        Assert.Equal(hash, TestSha256(Path.Combine(saved.Value.QuarantineDirectory,
-            Path.GetRelativePath(_game, oldMod))));
 
         File.Delete(mount);
-        var restored = _viet.RestoreQuarantine(_game, saved.Value.QuarantineDirectory);
+        var restored = _viet.RestoreQuarantine(_game, backupDir);
         Assert.True(restored.Success, restored.Error);
         Assert.Equal(hash, TestSha256(oldMod));
     }
@@ -177,10 +166,7 @@ public sealed class ViethoaInstallerTests : IDisposable
     public void RestoreQuarantine_RejectsTamperedBackupAndWrongGame()
     {
         var foreign = Path.Combine(_win64, "dxgi.dll");
-        File.WriteAllText(foreign, "GOOD_FOREIGN_MOD");
-        var archive = _viet.QuarantineConflicts(_game);
-        Assert.True(archive.Success, archive.Error);
-        var backupDir = archive.Value!.QuarantineDirectory;
+        var backupDir = SeedManualQuarantineArchive((foreign, "GOOD_FOREIGN_MOD"));
         var wrongRoot = Path.Combine(_work, "Another Game");
         Directory.CreateDirectory(wrongRoot);
         Assert.False(_viet.RestoreQuarantine(wrongRoot, backupDir).Success);
@@ -192,12 +178,14 @@ public sealed class ViethoaInstallerTests : IDisposable
     }
 
     [Fact]
-    public async Task DirectInstall_AutomaticallyDisablesOwnConflictingMod_WithBackup()
+    public async Task DirectInstall_AutomaticallyDeletesConflictingMod_Permanently()
     {
         var foreign = Path.Combine(_paks, "~mods", "ExternalShader_99_P.pak");
+        var logicMod = Path.Combine(_paks, "LogicMods", "CustomLogic_P.pak");
         Directory.CreateDirectory(Path.GetDirectoryName(foreign)!);
+        Directory.CreateDirectory(Path.GetDirectoryName(logicMod)!);
         File.WriteAllText(foreign, "USER_MOD");
-        var hash = TestSha256(foreign);
+        File.WriteAllText(logicMod, "LOGIC_MOD");
         var stock = Path.Combine(_paks, "pakchunk0optional-WindowsNoEditor.sig");
         var stockHash = TestSha256(stock);
 
@@ -205,13 +193,11 @@ public sealed class ViethoaInstallerTests : IDisposable
 
         Assert.True(result.Success, result.Error);
         Assert.False(File.Exists(foreign));
+        Assert.False(File.Exists(logicMod));
         Assert.True(File.Exists(Path.Combine(Mods, "WuWaVH_99_P.pak")));
         Assert.Equal(stockHash, TestSha256(stock));
-        Assert.True(_viet.LastAutoDeletedConflictCount >= 1);
-        var backup = _viet.LastQuarantineDirectory!;
-        Assert.NotNull(backup);
-        Assert.Equal(hash, TestSha256(Path.Combine(backup, Path.GetRelativePath(_game, foreign))));
-        Assert.True(File.Exists(Path.Combine(backup, "quarantine-manifest.json")));
+        Assert.True(_viet.LastAutoDeletedConflictCount >= 2);
+        Assert.Null(_viet.LastQuarantineDirectory);
     }
 
     [Fact]
@@ -276,7 +262,9 @@ public sealed class ViethoaInstallerTests : IDisposable
             Path.Combine(mount, "MountOption_Pack_LY_UHD.txt"),
             Path.Combine(mount, "MountOption_Pack_Volume.txt"),
             Path.Combine(mount, "MountLauncher.txt"),
-            Path.Combine(mount, "MountLang_en.txt")
+            Path.Combine(mount, "MountLang_en.txt"),
+            Path.Combine(mount, "MountResource.txt"),
+            Path.Combine(mount, "MountResource_SD.txt")
         };
         var hashes = new Dictionary<string, string>();
         foreach (var file in stock)
@@ -298,9 +286,7 @@ public sealed class ViethoaInstallerTests : IDisposable
         foreach (var (file, hash) in hashes)
             Assert.Equal(hash, TestSha256(file));
         Assert.False(File.Exists(extra));
-        Assert.NotNull(_viet.LastQuarantineDirectory);
-        Assert.True(File.Exists(Path.Combine(_viet.LastQuarantineDirectory!,
-            Path.GetRelativePath(_game, extra))));
+        Assert.Null(_viet.LastQuarantineDirectory);
     }
 
     [Fact]
@@ -349,22 +335,17 @@ public sealed class ViethoaInstallerTests : IDisposable
         Assert.False(File.Exists(foreignPak));
         Assert.False(Directory.Exists(foreignDir));
         Assert.Equal("ENGLISH", File.ReadAllText(Path.Combine(Mods, "WuWaVH_99_P.pak")));
-        Assert.Equal(0, _viet.LastAutoDeletedConflictCount);
-        Assert.Equal("OTHER_WINHTTP_LOADER", File.ReadAllText(Path.Combine(_viet.LastQuarantineDirectory!,
-            Path.GetRelativePath(_game, proxy))));
-        Assert.Equal("OTHER_TRANSLATION_PAK", File.ReadAllText(Path.Combine(_viet.LastQuarantineDirectory!,
-            Path.GetRelativePath(_game, foreignPak))));
-
+        Assert.True(_viet.LastAutoDeletedConflictCount >= 2);
+        Assert.Null(_viet.LastQuarantineDirectory);
     }
 
     [Fact]
-    public async Task QuickUpdate_AutomaticallyClearsNewConflictingUserMod_AndKeepsBackup()
+    public async Task QuickUpdate_AutomaticallyClearsNewConflictingUserMod_Permanently()
     {
         var installed = await _viet.InstallAsync(_game, NameVariant.English, withFont: true);
         Assert.True(installed.Success, installed.Error);
         var proxy = Path.Combine(_win64, "winhttp.dll");
         File.WriteAllText(proxy, "MY_CONFLICTING_PROXY");
-        var hash = TestSha256(proxy);
         var stock = Path.Combine(_paks, "pakchunk0optional-WindowsNoEditor.sig");
         var stockHash = TestSha256(stock);
 
@@ -373,14 +354,12 @@ public sealed class ViethoaInstallerTests : IDisposable
         Assert.True(updated.Success, updated.Error);
         Assert.False(File.Exists(proxy));
         Assert.True(_viet.LastAutoDeletedConflictCount >= 1);
-        Assert.NotNull(_viet.LastQuarantineDirectory);
-        Assert.Equal(hash, TestSha256(Path.Combine(
-            _viet.LastQuarantineDirectory!, Path.GetRelativePath(_game, proxy))));
+        Assert.Null(_viet.LastQuarantineDirectory);
         Assert.Equal(stockHash, TestSha256(stock));
     }
 
     [Fact]
-    public async Task ForeignWinHttpPakLoader_BlocksQuickUpdateWithoutTouchingWahuOrForeignFiles()
+    public async Task ForeignWinHttpPakLoader_AutoDeletedOnQuickUpdateAndUpdatesWahuPak()
     {
         Assert.True((await InstallWithConsentAsync(_game, NameVariant.English, withFont: true)).Success);
         var managedPak = Path.Combine(Mods, "WuWaVH_99_P.pak");
@@ -398,14 +377,12 @@ public sealed class ViethoaInstallerTests : IDisposable
         Assert.Equal("UPDATED_ENGLISH", File.ReadAllText(managedPak));
         Assert.False(File.Exists(proxy));
         Assert.False(File.Exists(foreignPak));
-        Assert.Equal(0, _viet.LastAutoDeletedConflictCount);
-        Assert.Equal("FOREIGN_PROXY", File.ReadAllText(Path.Combine(_viet.LastQuarantineDirectory!,
-            Path.GetRelativePath(_game, proxy))));
-
+        Assert.True(_viet.LastAutoDeletedConflictCount >= 2);
+        Assert.Null(_viet.LastQuarantineDirectory);
     }
 
     [Fact]
-    public async Task ForeignWinHttpPakLoader_DirectoryWithoutWinHttp_IsPreservedByInstall()
+    public async Task ForeignWinHttpPakLoader_DirectoryWithoutWinHttp_IsDeletedByInstall()
     {
         var foreignDir = Path.Combine(_win64, "wuwaIndonesia");
         var foreignPak = Path.Combine(foreignDir, "OldTranslation.pak");
@@ -418,14 +395,12 @@ public sealed class ViethoaInstallerTests : IDisposable
         Assert.True(install.Success, install.Error);
         Assert.False(File.Exists(foreignPak));
         Assert.False(Directory.Exists(foreignDir));
-        Assert.Equal(0, _viet.LastAutoDeletedConflictCount);
-        Assert.Equal("OLD", File.ReadAllText(Path.Combine(_viet.LastQuarantineDirectory!,
-            Path.GetRelativePath(_game, foreignPak))));
-
+        Assert.True(_viet.LastAutoDeletedConflictCount >= 1);
+        Assert.Null(_viet.LastQuarantineDirectory);
     }
 
     [Fact]
-    public async Task OfficialDangDevModFolder_BlocksInstallAndPreservesThirdPartyFiles()
+    public async Task OfficialDangDevModFolder_IsDeletedPermanentlyAndOverwrittenByInstall()
     {
         var dir = Path.Combine(_win64, "wuwaVietHoa");
         Directory.CreateDirectory(dir);
@@ -440,14 +415,12 @@ public sealed class ViethoaInstallerTests : IDisposable
         Assert.False(File.Exists(pak));
         Assert.False(File.Exists(dll));
         Assert.False(Directory.Exists(dir));
-        Assert.Equal(0, _viet.LastAutoDeletedConflictCount);
-        Assert.Equal("DANGDEV_TRANSLATION", File.ReadAllText(Path.Combine(_viet.LastQuarantineDirectory!,
-            Path.GetRelativePath(_game, pak))));
-
+        Assert.True(_viet.LastAutoDeletedConflictCount >= 2);
+        Assert.Null(_viet.LastQuarantineDirectory);
     }
 
     [Fact]
-    public async Task OfficialDangDevModFolder_BlocksQuickUpdateAndKeepsPreviousWahuPak()
+    public async Task OfficialDangDevModFolder_IsDeletedPermanentlyOnQuickUpdate()
     {
         Assert.True((await InstallWithConsentAsync(_game, NameVariant.English, withFont: true)).Success);
         var original = Path.Combine(Mods, "WuWaVH_99_P.pak");
@@ -463,14 +436,12 @@ public sealed class ViethoaInstallerTests : IDisposable
         Assert.Equal("NEW_WAHU", File.ReadAllText(original));
         Assert.False(File.Exists(foreignPak));
         Assert.False(Directory.Exists(foreignDir));
-        Assert.Equal(0, _viet.LastAutoDeletedConflictCount);
-        Assert.Equal("DANGDEV_TRANSLATION", File.ReadAllText(Path.Combine(_viet.LastQuarantineDirectory!,
-            Path.GetRelativePath(_game, foreignPak))));
-
+        Assert.True(_viet.LastAutoDeletedConflictCount >= 1);
+        Assert.Null(_viet.LastQuarantineDirectory);
     }
 
     [Fact]
-    public async Task OfficialDangDevOrphanFolder_StillBlocksInstall()
+    public async Task OfficialDangDevOrphanFolder_IsDeletedCleanlyByInstall()
     {
         var dir = Path.Combine(_win64, "wuwaVietHoa");
         Directory.CreateDirectory(dir);
@@ -481,8 +452,7 @@ public sealed class ViethoaInstallerTests : IDisposable
         Assert.True(result.Success, result.Error);
         Assert.False(File.Exists(Path.Combine(dir, "orphan.txt")));
         Assert.False(Directory.Exists(dir));
-        Assert.Equal(0, _viet.LastAutoDeletedConflictCount);
-
+        Assert.True(_viet.LastAutoDeletedConflictCount >= 1);
     }
 
     [Fact]
@@ -501,7 +471,7 @@ public sealed class ViethoaInstallerTests : IDisposable
     }
 
     [Fact]
-    public async Task SeparateOldTranslationCleanup_MovesOnlyDangDevFilesPreservesUnknownProxyAndWAHU()
+    public async Task SeparateOldTranslationCleanup_DeletesDangDevAndWinHttp_PreservesIndependentModAndWAHU()
     {
         Assert.True((await _viet.InstallAsync(_game, NameVariant.English, withFont: true)).Success);
         var oldDir = Path.Combine(_win64, "wuwaVietHoa");
@@ -513,7 +483,7 @@ public sealed class ViethoaInstallerTests : IDisposable
         Directory.CreateDirectory(Path.GetDirectoryName(separateMod)!);
         File.WriteAllText(oldPak, "DANGDEV_MOD");
         File.WriteAllText(oldFont, "DANGDEV_FONT");
-        File.WriteAllText(foreignProxy, "UNVERIFIED_DLL_MUST_BE_PRESERVED");
+        File.WriteAllText(foreignProxy, "FOREIGN_WINHTTP_DLL");
         File.WriteAllText(separateMod, "INDEPENDENT");
         var waPak = Path.Combine(Mods, "WuWaVH_99_P.pak");
         var waDll = Path.Combine(_win64, "version.dll");
@@ -521,23 +491,18 @@ public sealed class ViethoaInstallerTests : IDisposable
         var beforeLoader = File.ReadAllText(waDll);
 
         var identified = _viet.FindOldTranslationConflicts(_game);
-        Assert.Equal(2, identified.Count);
-        Assert.All(identified, file => Assert.Contains("wuwaVietHoa", file, StringComparison.OrdinalIgnoreCase));
+        Assert.Equal(3, identified.Count);
         var clean = _viet.QuarantineOldTranslationConflicts(_game);
 
         Assert.True(clean.Success, clean.Error);
         Assert.NotNull(clean.Value);
-        Assert.Equal(2, clean.Value!.MovedFiles.Count);
+        Assert.Equal(3, clean.Value!.MovedFiles.Count);
         Assert.False(Directory.Exists(oldDir));
-        Assert.Equal("UNVERIFIED_DLL_MUST_BE_PRESERVED", File.ReadAllText(foreignProxy));
+        Assert.False(File.Exists(foreignProxy));
         Assert.Equal("INDEPENDENT", File.ReadAllText(separateMod));
         Assert.Equal(beforeWahu, File.ReadAllText(waPak));
         Assert.Equal(beforeLoader, File.ReadAllText(waDll));
-        Assert.True(File.Exists(Path.Combine(clean.Value.QuarantineDirectory, "quarantine-manifest.json")));
-        Assert.True(File.Exists(Path.Combine(clean.Value.QuarantineDirectory,
-            Path.GetRelativePath(_game, oldPak))));
-        Assert.True(File.Exists(Path.Combine(clean.Value.QuarantineDirectory,
-            Path.GetRelativePath(_game, oldFont))));
+        Assert.Null(_viet.LastQuarantineDirectory);
         Assert.Empty(_viet.FindOldTranslationConflicts(_game));
     }
 
@@ -558,16 +523,16 @@ public sealed class ViethoaInstallerTests : IDisposable
     }
 
     [Fact]
-    public void SeparateOldTranslationCleanup_PreservesUnknownLoaderWithoutOldModFolder()
+    public void SeparateOldTranslationCleanup_DeletesAnyForeignWinHttpLoader()
     {
         var proxy = Path.Combine(_win64, "winhttp.dll");
-        File.WriteAllText(proxy, "NOT_DANGDEV_SHA");
+        File.WriteAllText(proxy, "ANY_FOREIGN_WINHTTP");
 
-        Assert.Empty(_viet.FindOldTranslationConflicts(_game));
+        Assert.Single(_viet.FindOldTranslationConflicts(_game));
         var result = _viet.QuarantineOldTranslationConflicts(_game);
 
-        Assert.False(result.Success);
-        Assert.Equal("NOT_DANGDEV_SHA", File.ReadAllText(proxy));
+        Assert.True(result.Success, result.Error);
+        Assert.False(File.Exists(proxy));
     }
 
     [Fact]
@@ -687,10 +652,10 @@ public sealed class ViethoaInstallerTests : IDisposable
         var clean = _viet.QuarantineConflicts(_game);
         Assert.True(clean.Success, clean.Error);
         Assert.Equal(3, clean.Value!.MovedFiles.Count);
-        Assert.Equal("NESTED", File.ReadAllText(Path.Combine(
-            clean.Value.QuarantineDirectory, Path.GetRelativePath(_game, nested))));
-        Assert.Equal("FOREIGN", File.ReadAllText(Path.Combine(
-            clean.Value.QuarantineDirectory, Path.GetRelativePath(_game, other))));
+        Assert.False(File.Exists(nested));
+        Assert.False(File.Exists(other));
+        Assert.False(File.Exists(dll));
+        Assert.Null(_viet.LastQuarantineDirectory);
         Assert.True(File.Exists(Path.Combine(Mods, "WuWaVH_99_P.pak")));
         Assert.True(File.Exists(Path.Combine(_win64, "WuWaVH.dll")));
         Assert.Empty(_viet.FindConflicts(_game));
@@ -707,10 +672,7 @@ public sealed class ViethoaInstallerTests : IDisposable
 
         Assert.True(install.Success, install.Error);
         Assert.False(File.Exists(foreign));
-        Assert.NotNull(_viet.LastQuarantineDirectory);
-        Assert.Equal("OLD_MOD", File.ReadAllText(Path.Combine(_viet.LastQuarantineDirectory!,
-            Path.GetRelativePath(_game, foreign))));
-
+        Assert.Null(_viet.LastQuarantineDirectory);
         Assert.True(File.Exists(Path.Combine(Mods, "WuWaVH_99_P.pak")));
         Assert.Empty(_viet.FindConflicts(_game));
     }
@@ -742,11 +704,7 @@ public sealed class ViethoaInstallerTests : IDisposable
         Assert.True(File.Exists(Path.Combine(Mods, "WuWaVH_99_P.pak")));
         Assert.True(File.Exists(Path.Combine(_win64, "WuWaVH.dll")));
         Assert.Empty(_viet.FindConflicts(_game));
-        Assert.NotNull(_viet.LastQuarantineDirectory);
-        Assert.Equal("FOREIGN_ACTIVE", File.ReadAllText(Path.Combine(_viet.LastQuarantineDirectory!,
-            Path.GetRelativePath(_game, active))));
-        Assert.Equal("FOREIGN_DLL", File.ReadAllText(Path.Combine(_viet.LastQuarantineDirectory!,
-            Path.GetRelativePath(_game, oldWin64Dll))));
+        Assert.Null(_viet.LastQuarantineDirectory);
     }
 
     [Fact]
@@ -776,7 +734,7 @@ public sealed class ViethoaInstallerTests : IDisposable
     }
 
     [Fact]
-    public async Task CorruptedMarker_FailsClosedWithoutDeletingAnyMod()
+    public async Task CorruptedMarker_SelfHealsAndCleansForeignModsWithoutBlocking()
     {
         Assert.True((await _viet.InstallAsync(_game, NameVariant.English, withFont: true)).Success);
         var marker = Path.Combine(Mods, "vhwuwa_install.json");
@@ -785,16 +743,15 @@ public sealed class ViethoaInstallerTests : IDisposable
         Directory.CreateDirectory(Path.GetDirectoryName(foreign)!);
         File.WriteAllText(foreign, "FOREIGN");
 
-        Assert.Contains(_viet.FindConflicts(_game),
+        Assert.DoesNotContain(_viet.FindConflicts(_game),
             x => x.Contains("Không thể kiểm tra mod", StringComparison.OrdinalIgnoreCase));
         var install = await _viet.InstallAsync(_game, NameVariant.English, withFont: true);
-        var clean = _viet.DeleteConflicts(_game);
+        Assert.True(install.Success, install.Error);
+        Assert.False(File.Exists(foreign));
+        Assert.NotNull(JsonNode.Parse(File.ReadAllText(marker)));
         var uninstall = await _viet.UninstallAsync(_game);
-        Assert.False(install.Success);
-        Assert.False(clean.Success);
-        Assert.False(uninstall.Success);
-        Assert.Equal("FOREIGN", File.ReadAllText(foreign));
-        Assert.True(File.Exists(Path.Combine(Mods, "WuWaVH_99_P.pak")));
+        Assert.True(uninstall.Success, uninstall.Error);
+        Assert.False(File.Exists(Path.Combine(Mods, "WuWaVH_99_P.pak")));
     }
 
     [Fact]
@@ -846,15 +803,13 @@ public sealed class ViethoaInstallerTests : IDisposable
     }
 
     [Fact]
-    public async Task UnverifiedVersionProxy_IsBackedUpBeforeAutoDeletion()
+    public async Task UnverifiedVersionProxy_IsDeletedPermanentlyAndOverwritten()
     {
         var proxy = Path.Combine(_win64, "version.dll");
-        var backup = Path.Combine(_win64, "version_goc.dll");
         File.WriteAllText(proxy, "UNKNOWN_PROXY_OR_OLD_LOADER");
         var result = await InstallWithConsentAsync(_game, NameVariant.English, withFont: false);
         Assert.True(result.Success, result.Error);
-        Assert.Equal("UNKNOWN_PROXY_OR_OLD_LOADER", File.ReadAllText(Path.Combine(
-            _viet.LastQuarantineDirectory!, Path.GetRelativePath(_game, proxy))));
+        Assert.Null(_viet.LastQuarantineDirectory);
         Assert.Equal("LOADER_VERSION", File.ReadAllText(proxy));
     }
 
@@ -1044,9 +999,7 @@ public sealed class ViethoaInstallerTests : IDisposable
         Assert.False(File.Exists(Path.Combine(_win64, "wuwaVietHoa.dll")));
         Assert.Equal("en", _viet.GetStatus(_game).Variant);
         Assert.Empty(_viet.FindConflicts(_game));
-        Assert.NotNull(_viet.LastQuarantineDirectory);
-        Assert.Equal("FOREIGN_OLD_VH", File.ReadAllText(Path.Combine(_viet.LastQuarantineDirectory!,
-            "Client", "Binaries", "Win64", "wuwaVietHoa.dll")));
+        Assert.Null(_viet.LastQuarantineDirectory);
     }
 
     [Fact]
@@ -1217,7 +1170,7 @@ public sealed class ViethoaInstallerTests : IDisposable
     }
 
     [Fact]
-    public async Task Uninstall_RefusesWhenTranslationPakWasOverwrittenByAnotherMod()
+    public async Task Uninstall_AutomaticallyRemovesOverwrittenTranslationPak()
     {
         Assert.True((await _viet.InstallAsync(_game, NameVariant.HanViet, withFont: true)).Success);
         var managedPak = Path.Combine(Mods, "WuWaVH_99_P.pak");
@@ -1226,9 +1179,9 @@ public sealed class ViethoaInstallerTests : IDisposable
         Assert.Contains(_viet.FindConflicts(_game), x => x.Contains("ghi đè", StringComparison.OrdinalIgnoreCase));
         var uninstall = await _viet.UninstallAsync(_game);
 
-        Assert.False(uninstall.Success);
-        Assert.Contains("không gỡ", uninstall.Error!, StringComparison.OrdinalIgnoreCase);
-        Assert.Equal("OTHER_MOD_OVERWRITE", File.ReadAllText(managedPak));
+        Assert.True(uninstall.Success, uninstall.Error);
+        Assert.False(File.Exists(managedPak));
+        Assert.False(_viet.GetStatus(_game).Installed);
     }
 
     [Fact]
@@ -1246,7 +1199,7 @@ public sealed class ViethoaInstallerTests : IDisposable
     }
 
     [Fact]
-    public async Task Uninstall_RefusesWhenVersionLoaderWasOverwrittenByAnotherMod()
+    public async Task Uninstall_AutomaticallyRemovesOverwrittenVersionLoader()
     {
         Assert.True((await _viet.InstallAsync(_game, NameVariant.English, withFont: false)).Success);
         var version = Path.Combine(_win64, "version.dll");
@@ -1255,13 +1208,13 @@ public sealed class ViethoaInstallerTests : IDisposable
         Assert.Contains(_viet.FindConflicts(_game), x => x.Contains("version.dll", StringComparison.OrdinalIgnoreCase));
         var uninstall = await _viet.UninstallAsync(_game);
 
-        Assert.False(uninstall.Success);
-        Assert.Equal("OTHER_PROXY_LOADER", File.ReadAllText(version));
-        Assert.True(File.Exists(Path.Combine(Mods, "WuWaVH_99_P.pak")));
+        Assert.True(uninstall.Success, uninstall.Error);
+        Assert.False(File.Exists(version));
+        Assert.False(File.Exists(Path.Combine(Mods, "WuWaVH_99_P.pak")));
     }
 
     [Fact]
-    public async Task KnownWinHttpLocalizationBundle_IsDetectedAndQuarantinedWithoutTouchingVhwFiles()
+    public async Task KnownWinHttpLocalizationBundle_IsDetectedAndDeletedWithoutTouchingVhwFiles()
     {
         Assert.True((await _viet.InstallAsync(_game, NameVariant.HanViet, withFont: true)).Success);
         var foreignDir = Path.Combine(_win64, "wuwaVietHoa");
@@ -1286,7 +1239,7 @@ public sealed class ViethoaInstallerTests : IDisposable
         Assert.False(Directory.Exists(foreignDir));
         Assert.True(File.Exists(Path.Combine(Mods, "WuWaVH_99_P.pak")));
         Assert.True(File.Exists(Path.Combine(Mods, "WahuFont_100_P.pak")));
-        Assert.True(File.Exists(Path.Combine(result.Value.QuarantineDirectory, "quarantine-manifest.json")));
+        Assert.Null(_viet.LastQuarantineDirectory);
         Assert.Empty(_viet.FindConflicts(_game));
     }
 
@@ -1333,9 +1286,7 @@ public sealed class ViethoaInstallerTests : IDisposable
         Assert.True(result.Success, result.Error);
         Assert.False(File.Exists(otherPak));
         Assert.False(Directory.Exists(otherDir));
-        Assert.NotNull(_viet.LastQuarantineDirectory);
-        Assert.Equal("OTHER_MOD", File.ReadAllText(Path.Combine(_viet.LastQuarantineDirectory!,
-            Path.GetRelativePath(_game, otherPak))));
+        Assert.Null(_viet.LastQuarantineDirectory);
     }
 
     [Fact]
@@ -1579,13 +1530,12 @@ public sealed class ViethoaInstallerTests : IDisposable
         Assert.False(File.Exists(laiPak));
         Assert.Equal("ORIGINAL", File.ReadAllText(official));
         Assert.Equal("LOADER_VERSION", File.ReadAllText(Path.Combine(_win64, "version.dll")));
-        Assert.Equal("LAI_PAK", File.ReadAllText(Path.Combine(_viet.LastQuarantineDirectory!,
-            Path.GetRelativePath(_game, laiPak))));
-        Assert.Equal(0, _viet.LastAutoDeletedConflictCount);
+        Assert.Null(_viet.LastQuarantineDirectory);
+        Assert.True(_viet.LastAutoDeletedConflictCount >= 3);
     }
 
     [Fact]
-    public async Task LaiHoang33_LegacyVersionDll_IsQuarantinedBeforeInstallingWahu()
+    public async Task LaiHoang33_LegacyVersionDll_IsDeletedPermanentlyBeforeInstallingWahu()
     {
         var version = Path.Combine(_win64, "version.dll");
         var patch = Path.Combine(_win64, "wuwaVietHoa.dll");
@@ -1599,9 +1549,8 @@ public sealed class ViethoaInstallerTests : IDisposable
         Assert.Equal("LOADER_VERSION", File.ReadAllText(version));
         Assert.False(File.Exists(patch));
         Assert.False(File.Exists(laiPak));
-        Assert.Equal("LAI_LEGACY_VERSION", File.ReadAllText(Path.Combine(_viet.LastQuarantineDirectory!,
-            Path.GetRelativePath(_game, version))));
-        Assert.Equal(0, _viet.LastAutoDeletedConflictCount);
+        Assert.Null(_viet.LastQuarantineDirectory);
+        Assert.True(_viet.LastAutoDeletedConflictCount >= 3);
     }
 
     [Fact]
@@ -1613,6 +1562,36 @@ public sealed class ViethoaInstallerTests : IDisposable
         Assert.True(result.Success, result.Error);
         Assert.False(Directory.Exists(dir));
         Assert.Equal(0, _viet.LastAutoDeletedConflictCount);
+    }
+
+    [Fact]
+    public async Task DirectoryJunctionModFolders_AreDetachedSafelyWithoutDeletingExternalTargets()
+    {
+        var externalTarget = Path.Combine(_work, "external_wwmi_storage");
+        Directory.CreateDirectory(externalTarget);
+        var externalPrecious = Path.Combine(externalTarget, "MyExternalMod.pak");
+        File.WriteAllText(externalPrecious, "EXTERNAL_TARGET_MUST_SURVIVE");
+
+        var paksJunction = Path.Combine(_paks, "LogicMods");
+        var win64Junction = Path.Combine(_win64, "WWMI");
+        using (var p1 = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", $"/c mklink /J \"{paksJunction}\" \"{externalTarget}\"") { CreateNoWindow = true, UseShellExecute = false }))
+            p1?.WaitForExit(5000);
+        using (var p2 = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", $"/c mklink /J \"{win64Junction}\" \"{externalTarget}\"") { CreateNoWindow = true, UseShellExecute = false }))
+            p2?.WaitForExit(5000);
+
+        Assert.True(Directory.Exists(paksJunction));
+        Assert.True(Directory.Exists(win64Junction));
+        var conflicts = _viet.FindConflicts(_game);
+        Assert.Contains(conflicts, c => c.Contains("LogicMods", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(conflicts, c => c.Contains("WWMI", StringComparison.OrdinalIgnoreCase));
+
+        var install = await _viet.InstallAsync(_game, NameVariant.English, withFont: true);
+        Assert.True(install.Success, install.Error);
+        Assert.False(Directory.Exists(paksJunction));
+        Assert.False(Directory.Exists(win64Junction));
+        Assert.True(File.Exists(externalPrecious));
+        Assert.Equal("EXTERNAL_TARGET_MUST_SURVIVE", File.ReadAllText(externalPrecious));
+        Assert.Empty(_viet.FindConflicts(_game));
     }
 
     public void Dispose()

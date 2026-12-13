@@ -12,14 +12,14 @@
         </Grid.RowDefinitions>
 
         <StackPanel Grid.Row="0" Margin="0,0,0,14">
-            <TextBlock Text="Việt hóa" FontFamily="{StaticResource WahuHeadingFontFamily}" FontSize="25" FontWeight="SemiBold" />
+            <TextBlock Text="Việt hóa" FontFamily="{StaticResource WahuHeadingFontFamily}" FontSize="28" FontWeight="SemiBold" />
             <TextBlock Text="{Binding GamePathText}" Margin="0,4,0,0" TextWrapping="Wrap" Opacity="0.85" FontSize="12" />
             <TextBlock Text="{Binding StatusText}" Margin="0,2,0,0" TextWrapping="Wrap" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource Wahu.Muted}" />
             <TextBlock Text="{Binding ContentText}" Margin="0,7,0,0" TextWrapping="Wrap"
                        FontSize="13" Foreground="{DynamicResource Wahu.Text}" />
         </StackPanel>
 
-        <ui:Card Background="{DynamicResource Wahu.Surface}" BorderBrush="{DynamicResource Wahu.Border}" BorderThickness="1" Grid.Row="1" Padding="16" Margin="0,0,0,12">
+        <Border Background="{DynamicResource Wahu.Surface}" BorderBrush="{DynamicResource Wahu.Border}" BorderThickness="1" Grid.Row="1" Padding="16" Margin="0,0,0,12" CornerRadius="12">
             <StackPanel>
                 <TextBlock Text="Tên nhân vật" FontWeight="SemiBold" FontSize="14" Margin="0,0,0,10" />
                 <RadioButton GroupName="install-name-variant" IsChecked="{Binding VariantEnglish, Mode=TwoWay}"
@@ -36,33 +36,33 @@
                     <Run FontWeight="SemiBold" Text="Tên giữ nguyên: " />
                     <Run Text="Aemeath, Shorekeeper, Aalto, Encore, Ciaccona, Mornye và các tên chưa có quy ước Hán Việt." />
                 </TextBlock>
-                <CheckBox IsChecked="{Binding ApplyFont, Mode=TwoWay}" IsEnabled="{Binding FontAvailable}"
+                <CheckBox IsChecked="{Binding ApplyFont, Mode=TwoWay}" IsEnabled="{Binding CanToggleFont}"
                           Content="Cài kèm font chữ tiếng Việt" Margin="0,10,0,0" FontSize="12" />
                 <TextBlock Text="{Binding OptionHelpText}" TextWrapping="Wrap" Margin="0,5,0,0"
                            Foreground="{DynamicResource Wahu.Muted}" FontSize="12" />
             </StackPanel>
-        </ui:Card>
+        </Border>
 
         <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto"
                       HorizontalScrollBarVisibility="Disabled">
             <StackPanel>
-                <ui:Card Background="{DynamicResource Wahu.Surface}" BorderBrush="{DynamicResource Wahu.Border}" BorderThickness="1" Padding="16" Margin="0,0,0,12">
+                <Border Background="{DynamicResource Wahu.Surface}" BorderBrush="{DynamicResource Wahu.Border}" BorderThickness="1" Padding="16" Margin="0,0,0,12" CornerRadius="12">
                     <StackPanel>
                         <TextBlock Text="Cài Việt hóa" FontWeight="SemiBold" FontSize="14" Margin="0,0,0,10" />
                         <WrapPanel>
-                            <ui:Button Content="Cài Việt hóa" Appearance="Primary"
+                            <Button Content="Cài Việt hóa" Style="{StaticResource Wahu.PrimaryButton}"
                                        Command="{Binding InstallCommand}" Margin="0,0,8,8"
                                        MinWidth="180" Padding="16,9" FontSize="14" FontWeight="SemiBold" />
                             <Button Style="{StaticResource WahuStandardButtonStyle}" Content="Hủy" Command="{Binding CancelCommand}"
                                     Visibility="{Binding Busy, Converter={StaticResource BoolToVis}}"
                                     Margin="0,0,8,8" Padding="12,8" FontSize="12" />
                         </WrapPanel>
-                        <TextBlock Text="Hãy đóng game trước khi cài/gỡ R29. File không xác minh được sẽ bị chặn, không tự xóa."
+                        <TextBlock Text="Hãy đóng game trước khi cài/gỡ. Tool tự xử lý mod cũ; file lạ sẽ được giữ nguyên."
                                    TextWrapping="Wrap" Opacity="0.65" Margin="0,4,0,0" FontSize="12" />
                         <TextBlock Text="{Binding Summary}" TextWrapping="Wrap"
                                    FontWeight="SemiBold" Margin="0,10,0,0" FontSize="12" />
                     </StackPanel>
-                </ui:Card>
+                </Border>
 
                 <Expander Header="Tùy chọn khác" IsExpanded="False" Margin="0,0,0,12" Padding="8,4">
                     <StackPanel Margin="8,8,8,4">

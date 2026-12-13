@@ -5,11 +5,11 @@
              Background="{DynamicResource Wahu.PageBackground}">
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
         <StackPanel Margin="26,53,26,28" MaxWidth="1200" HorizontalAlignment="Stretch">
-            <TextBlock Text="UID" FontFamily="{StaticResource WahuHeadingFontFamily}" FontSize="25" FontWeight="SemiBold"/>
+            <TextBlock Text="UID" FontFamily="{StaticResource WahuHeadingFontFamily}" FontSize="28" FontWeight="SemiBold"/>
             <TextBlock Text="Ẩn hoặc thay thế UID"
                        Opacity="0.72" FontSize="12" Margin="0,5,0,18"/>
 
-            <ui:Card Background="{DynamicResource Wahu.Surface}" BorderBrush="{DynamicResource Wahu.Border}" BorderThickness="1" Padding="16" Margin="0,0,0,10">
+            <Border Background="{DynamicResource Wahu.Surface}" BorderBrush="{DynamicResource Wahu.Border}" BorderThickness="1" Padding="16" Margin="0,0,0,10" CornerRadius="12">
                 <StackPanel>
                     <TextBlock Text="Tên thay thế" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,10"/>
                     <Grid>
@@ -19,21 +19,27 @@
                             <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="8"/>
                             <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="8"/>
+                            <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
                         <ui:TextBox Background="{DynamicResource Wahu.InputBrush}" BorderBrush="{DynamicResource Wahu.Border}" Foreground="{DynamicResource Wahu.Text}" Grid.Column="0"
                                     Text="{Binding CustomUid, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                    IsEnabled="{Binding CanEditUid}"
                                     PlaceholderText="Để trống để ẩn UID"
                                     Padding="10,8" FontSize="13"
                                     VerticalAlignment="Center"/>
-                        <Button Style="{StaticResource Wahu.PrimaryButton}" Grid.Column="2" Content="Lưu và tạo PAK"
-                                   Command="{Binding SaveUidCommand}" IsEnabled="{Binding CanEditBuild}" Padding="14,9"
+                        <Button Style="{StaticResource Wahu.PrimaryButton}" Grid.Column="2" Content="Lưu tên UID"
+                                   Command="{Binding SaveUidCommand}" IsEnabled="{Binding CanEditUid}" Padding="14,9"
                                    FontWeight="SemiBold" VerticalAlignment="Center"/>
-                        <Button Style="{StaticResource WahuStandardButtonStyle}" Grid.Column="4" Content="Ẩn UID" Command="{Binding ResetUidCommand}" IsEnabled="{Binding CanEditBuild}"
+                        <Button Style="{StaticResource WahuStandardButtonStyle}" Grid.Column="4" Content="Ẩn UID" Command="{Binding ResetUidCommand}" IsEnabled="{Binding CanEditUid}"
                                 ToolTip="Đưa UID về trạng thái ẩn mặc định"
+                                Padding="12,9" VerticalAlignment="Center"/>
+                        <Button Style="{StaticResource WahuStandardButtonStyle}" Grid.Column="6" Content="Hiện UID gốc" Command="{Binding ShowOriginalUidCommand}" IsEnabled="{Binding CanEditUid}"
+                                ToolTip="Hiển thị lại UID thật của tài khoản trong game"
                                 Padding="12,9" VerticalAlignment="Center"/>
                     </Grid>
                     <TextBlock Text="{Binding StatusSummary}" FontSize="12" Opacity="0.8"
-                               TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
+                               TextWrapping="Wrap"
                                ToolTip="{Binding Status}" Margin="0,10,0,0"/>
                     <Border Margin="0,14,0,0" 
                             BorderThickness="0,1,0,0" Padding="0,11,0,0">
@@ -41,7 +47,7 @@
                                    FontSize="12" Opacity="0.72" TextWrapping="Wrap"/>
                     </Border>
                 </StackPanel>
-            </ui:Card>
+            </Border>
 
             <Border Visibility="{Binding CanInstall, Converter={StaticResource BoolToVis}}"
                     Background="{DynamicResource Wahu.TableSurface}" BorderBrush="{DynamicResource Wahu.Border}" BorderThickness="1"
@@ -63,7 +69,9 @@
                                    Command="{Binding InstallViCommand}"
                                    Padding="12,8" Margin="0,0,8,0"/>
                         <ui:Button Content="Cài Hán Việt" Appearance="{Binding HvAppearance}"
-                                   Command="{Binding InstallHvCommand}" Padding="12,8"/>
+                                   Command="{Binding InstallHvCommand}" IsEnabled="{Binding CanEditBuild}"
+                                   ToolTip="R65 chưa có PAK Hán Việt tương thích; chỉ bật khi editor có thể tạo/cài gói Hán Việt."
+                                   Padding="12,8"/>
                     </WrapPanel>
                 </Grid>
             </Border>
@@ -92,6 +100,7 @@
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate>
                                             <TextBox Style="{StaticResource Wahu.EditorInput}" Text="{Binding Vi, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                     IsEnabled="{Binding DataContext.CanEditBuild, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                      VerticalAlignment="Center" Padding="6,4" Margin="3"/>
                                         </DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
@@ -101,6 +110,7 @@
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate>
                                             <TextBox Style="{StaticResource Wahu.EditorInput}" Text="{Binding Hv, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                     IsEnabled="{Binding DataContext.CanEditBuild, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                      VerticalAlignment="Center" Padding="6,4" Margin="3"/>
                                         </DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>

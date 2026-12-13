@@ -72,7 +72,7 @@ public partial class HomeViewModel : ObservableObject
         // The text is local package metadata, never a network request or guessed game version.
         try
         {
-            var marker = Path.Combine(AppContext.BaseDirectory, "content", "r29-release.json");
+            var marker = Path.Combine(AppContext.BaseDirectory, "content", "r65-release.json");
             if (!File.Exists(marker)) return;
             using var metadata = JsonDocument.Parse(File.ReadAllText(marker));
             var root = metadata.RootElement;
@@ -114,6 +114,9 @@ public partial class HomeViewModel : ObservableObject
         Refresh();
     }
 
+    private static bool IsR29RuntimeVerifiedResource(string? resourceVersion) =>
+        string.Equals(resourceVersion, R29MountedPak.ResourceVersion, StringComparison.Ordinal);
+
     private void Refresh()
     {
         var v = _detect.Validate(GamePath);
@@ -130,10 +133,12 @@ public partial class HomeViewModel : ObservableObject
             || R29MountedPak.PackagePresent(AppContext.BaseDirectory);
         // So sánh resource chỉ để cảnh báo; cài đặt One-Click không bắt người dùng đối chiếu phiên bản thủ công.
         // Không tự kết luận hỏng/tương thích từ chênh lệch số; chỉ cảnh báo để đối soát.
+        var r29RuntimeVerifiedDifferent = r29Present && PathOk
+            && string.Equals(resourceVersion, "3.8.15", StringComparison.Ordinal)
+            && !string.Equals(resourceVersion, R29MountedPak.ResourceVersion, StringComparison.Ordinal);
         var r29ResourceDifferent = r29Present && PathOk
             && !string.IsNullOrWhiteSpace(resourceVersion)
-            && !string.Equals(resourceVersion, R29MountedPak.ResourceVersion,
-                StringComparison.Ordinal);
+            && !IsR29RuntimeVerifiedResource(resourceVersion);
 
         // A stale package record cannot confirm an installation in a missing game folder.
         var vst = PathOk ? _viet.GetStatus(GamePath) : null;
@@ -141,10 +146,10 @@ public partial class HomeViewModel : ObservableObject
         {
             IsInstalled = true;
             TranslationStatus = r29Present && vst.LegacyFilesPresent
-                ? "R29 và bản cũ cùng tồn tại"
+                ? "R65 và bản cũ cùng tồn tại"
                 : r29Present && !string.Equals(vst.Version, R29MountedPak.Release,
                     StringComparison.Ordinal)
-                    ? "Cần cài R29"
+                    ? "Cần cài R65"
                     : "Đã cài";
             var statusVersion = string.IsNullOrWhiteSpace(vst.Version)
                 ? "-"
@@ -152,7 +157,7 @@ public partial class HomeViewModel : ObservableObject
                 : "v" + vst.Version.TrimStart('v', 'V');
             TranslationVersion = r29Present && vst.LegacyFilesPresent
                 ? (string.Equals(vst.Version, R29MountedPak.Release, StringComparison.Ordinal)
-                    ? "R29 + bản cũ"
+                    ? "R65 + bản cũ"
                     : statusVersion + " (cũ)")
                 : statusVersion;
             CurrentVariant = vst.VariantLabel;
@@ -182,9 +187,11 @@ public partial class HomeViewModel : ObservableObject
         HasStagedContent = r29Present || staged.Present;
         StagedContentText = r29Present
             ? (!PathOk ? "Chọn thư mục game để cài."
-                : r29ResourceDifferent
-                    ? $"Gói R29 dùng dữ liệu {R29MountedPak.ResourceVersion}; game hiện {resourceVersion}. Vẫn có thể cài One-Click, nên kiểm tra hiển thị sau khi vào game."
-                    : "R29 sẵn sàng để cài.")
+                : r29RuntimeVerifiedDifferent
+                    ? $"R65 dùng dữ liệu {R29MountedPak.ResourceVersion}; đã kiểm tra chạy thực tế trên game {resourceVersion}."
+                    : r29ResourceDifferent
+                        ? $"Gói R65 dùng dữ liệu {R29MountedPak.ResourceVersion}; game hiện {resourceVersion}. Vẫn có thể cài One-Click, nên kiểm tra hiển thị sau khi vào game."
+                        : "R65 sẵn sàng để cài.")
             : staged.ShaVerified
             ? (r28KnownFailure
                 ? "PAK R28 (dữ liệu 3.8.10) đã gây lỗi Corrupt pak index trên PC 3.8.0/dữ liệu 3.8.11. Chưa cài được."
@@ -192,20 +199,20 @@ public partial class HomeViewModel : ObservableObject
             : staged.Message;
         if (r29Present)
         {
+            CanOneClickInstall = PathOk;
             if (PathOk && vst?.LegacyFilesPresent == true)
             {
-                // Không gọi file/marker v3.0.16 là đã cài R29. Gỡ bộ cũ có kiểm tra trước.
-                CanOneClickInstall = false;
-                Message = "Còn PAK hoặc loader Việt hóa cũ. Hãy Gỡ Việt hóa, kiểm tra lại rồi cài R29.";
+                Message = "⚡ Phát hiện bản Việt hóa/mod cũ — bấm “Cài Việt Hóa (Tự Động)” để tự xóa sạch xung đột và cài đè R65.";
             }
             else
             {
-                CanOneClickInstall = PathOk;
-                Message = IsInstalled && !r29ResourceDifferent
-                    ? "Đã cài Việt hóa R29."
-                    : IsInstalled
-                        ? $"Đã cài R29; dữ liệu game {resourceVersion} khác gói {R29MountedPak.ResourceVersion}, chưa xác minh."
-                        : StagedContentText;
+                Message = IsInstalled && r29RuntimeVerifiedDifferent
+                    ? $"✅ Đã cài Việt hóa R65 · tương thích dữ liệu game {resourceVersion}. Có thể bấm cài lại bất cứ lúc nào."
+                    : IsInstalled && !r29ResourceDifferent
+                        ? "✅ Đã cài Việt hóa R65 + Font B119. Sẵn sàng vào game!"
+                        : IsInstalled
+                            ? $"✅ Đã cài R65 (dữ liệu game {resourceVersion})."
+                            : StagedContentText;
             }
         }
         else if (staged.Present)
@@ -237,45 +244,30 @@ public partial class HomeViewModel : ObservableObject
             return;
         }
 
-        // R29 direct-insert: chỉ ghi đè các tệp WAHU quản lý, không quét/dọn mod khác.
         var isR29 = R29MountedPak.ReleaseRequired(AppContext.BaseDirectory)
             || R29MountedPak.PackagePresent(AppContext.BaseDirectory);
-        if (!isR29)
-        {
-            var res = MessageBox.Show(
-                $"Bạn muốn cài Việt hóa vào thư mục game:\n{GamePath}?",
-                "Cài đặt Việt hóa",
-                MessageBoxButton.OKCancel,
-                MessageBoxImage.Information);
-            if (res != MessageBoxResult.OK && res != MessageBoxResult.Yes) return;
-        }
 
         Busy = true;
-        Message = "Đang tự động cài đặt Việt hóa vào game…";
+        Message = "Đang tự động dọn sạch mod xung đột và cài đè Việt hóa vào game…";
         try
         {
             var r = await _viet.InstallAsync(GamePath, NameVariant.English, withFont: !isR29);
             if (r.Success)
             {
-                Message = "Đã ghi đè PAK Việt hóa. Có thể mở game.";
-                MessageBox.Show(
-                    "Đã ghi đè Việt hóa vào game.",
-                    "VHWuWa — Cài đặt hoàn tất",
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Information);
+                Message = "✅ Đã xóa xung đột (nếu có) và cài đè Việt hóa + Font B119 hoàn tất! Có thể mở game ngay.";
             }
             else
             {
                 var err = VHWuWa.Core.Services.ErrorFormatter.Humanize(r.Error);
                 Message = "❌ " + err;
-                MessageBox.Show(err, "VHWuWa — Lỗi cài đặt", MessageBoxButton.OK, MessageBoxImage.Error);
+                VHWuWa.App.Services.WahuDialog.Show(err, "VHWuWa — Lỗi cài đặt", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
         catch (Exception ex)
         {
             var err = VHWuWa.Core.Services.ErrorFormatter.Humanize(null, ex);
             Message = "❌ " + err;
-            MessageBox.Show(err, "VHWuWa — Lỗi cài đặt", MessageBoxButton.OK, MessageBoxImage.Error);
+            VHWuWa.App.Services.WahuDialog.Show(err, "VHWuWa — Lỗi cài đặt", MessageBoxButton.OK, MessageBoxImage.Error);
         }
         finally
         {
@@ -290,11 +282,11 @@ public partial class HomeViewModel : ObservableObject
         if (R29MountedPak.ReleaseRequired(AppContext.BaseDirectory)
             || StagedPakInspector.Inspect(AppContext.BaseDirectory).Present)
         {
-            Message = "R29 chỉ có bản giữ tên quốc tế; chưa có PAK Hán Việt tương thích.";
+            Message = "R65 chỉ có bản giữ tên quốc tế; chưa có PAK Hán Việt tương thích.";
             return;
         }
         if (!PathOk) return;
-        var res = MessageBox.Show(
+        var res = VHWuWa.App.Services.WahuDialog.Show(
             $"Bạn có muốn tự động cài đặt bản Hán Việt vào thư mục game:\n{GamePath}?",
             "Cài đặt Hán Việt tự động",
             MessageBoxButton.OKCancel,
@@ -310,7 +302,7 @@ public partial class HomeViewModel : ObservableObject
             if (r.Success)
             {
                 Message = "✅ Cài đặt bản Hán Việt thành công! Bạn có thể bấm “Mở game” ngay bây giờ.";
-                MessageBox.Show(
+                VHWuWa.App.Services.WahuDialog.Show(
                     "Cài đặt bản Hán Việt thành công 100%!\nBạn có thể bấm “Mở game” để trải nghiệm ngay.",
                     "VHWuWa — Cài đặt hoàn tất",
                     MessageBoxButton.OK,
@@ -320,14 +312,14 @@ public partial class HomeViewModel : ObservableObject
             {
                 var err = VHWuWa.Core.Services.ErrorFormatter.Humanize(r.Error);
                 Message = "❌ " + err;
-                MessageBox.Show(err, "VHWuWa — Lỗi cài đặt", MessageBoxButton.OK, MessageBoxImage.Error);
+                VHWuWa.App.Services.WahuDialog.Show(err, "VHWuWa — Lỗi cài đặt", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
         catch (Exception ex)
         {
             var err = VHWuWa.Core.Services.ErrorFormatter.Humanize(null, ex);
             Message = "❌ " + err;
-            MessageBox.Show(err, "VHWuWa — Lỗi cài đặt", MessageBoxButton.OK, MessageBoxImage.Error);
+            VHWuWa.App.Services.WahuDialog.Show(err, "VHWuWa — Lỗi cài đặt", MessageBoxButton.OK, MessageBoxImage.Error);
         }
         finally
         {
@@ -457,7 +449,7 @@ public partial class HomeViewModel : ObservableObject
                 return;
             }
 
-            var answer = MessageBox.Show(
+            var answer = VHWuWa.App.Services.WahuDialog.Show(
                 $"Đóng {inspection.Matched} tiến trình thuộc thư mục game đã chọn?\n" +
                 "Chương trình sẽ yêu cầu game thoát bình thường để kịp lưu dữ liệu. " +
                 "Không đóng Steam hoặc launcher chính thức.",
@@ -480,7 +472,7 @@ public partial class HomeViewModel : ObservableObject
             }
 
             // Never silently promote a failed WM_CLOSE into Kill().
-            var forceAnswer = MessageBox.Show(
+            var forceAnswer = VHWuWa.App.Services.WahuDialog.Show(
                 $"Còn {graceful.Remaining} tiến trình chưa thoát; {graceful.Failures} tiến trình không truy cập được.\n\n" +
                 "Buộc dừng chỉ game thuộc thư mục đã chọn? Có thể mất dữ liệu chưa lưu.",
                 "Xác nhận buộc dừng game",

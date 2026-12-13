@@ -1,0 +1,15 @@
+﻿{
+  "schema": 2,
+  "appVersion": "3.0.31",
+  "translationRelease": "R65",
+  "resourceVersion": "3.8.17",
+  "pakPath": "content/3.8.17/Vietnamese_R65_99_P.pak",
+  "pakSha256": "8b701ddef3d8150b97fc8a1f58f9622850fea295b794ef800a4ff5174d361207",
+  "pakBytes": 127011651,
+  "fontPakPath": "content/font/VietnameseFonts_B119_100_P.pak",
+  "fontPakSha256": "4b4c64be3285218b7dcfb5523b7495fd06a506b13f7d00570f21e829da6b5fc4",
+  "fontPakBytes": 21914040,
+  "fontAssets": 10,
+  "fontProfile": "B119_STYLED_VI_REAL_INK_LEXEND660",
+  "notes": "R65 FINAL7 clean EN-profile update (2026-12-13): 60 DB authority at 3.8.17, canonical EN proper names, verified PC/Android parity, R29/R64 upgrade compatibility, and B119 Vietnamese font bundle."
+}

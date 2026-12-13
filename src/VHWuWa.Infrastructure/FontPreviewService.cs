@@ -26,6 +26,7 @@ public sealed class FontPreviewService : IFontPreviewService
         if (isFilePath && !File.Exists(fontPathOrFamily))
             return null;
 
+        if (sampleText?.Length > 300) sampleText = sampleText[..300];
         if (string.IsNullOrWhiteSpace(sampleText)) sampleText = "Người Lữ Hành · Wuthering Waves";
 
         try
@@ -43,6 +44,7 @@ public sealed class FontPreviewService : IFontPreviewService
     {
         FontFamily? family = null;
         PrivateFontCollection? pfc = null;
+        IntPtr fontMem = IntPtr.Zero;
 
         try
         {
@@ -51,7 +53,18 @@ public sealed class FontPreviewService : IFontPreviewService
                 try
                 {
                     pfc = new PrivateFontCollection();
-                    pfc.AddFontFile(fontPathOrFamily);
+                    var raw = File.ReadAllBytes(fontPathOrFamily);
+                    if (raw.Length >= 16 && System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(raw.AsSpan(0, 4)) == 0x74746366)
+                    {
+                        var extracted = R29FontComposition.ExtractTtcIfNeeded(raw);
+                        fontMem = System.Runtime.InteropServices.Marshal.AllocCoTaskMem(extracted.Length);
+                        System.Runtime.InteropServices.Marshal.Copy(extracted, 0, fontMem, extracted.Length);
+                        pfc.AddMemoryFont(fontMem, extracted.Length);
+                    }
+                    else
+                    {
+                        pfc.AddFontFile(fontPathOrFamily);
+                    }
                     if (pfc.Families.Length > 0)
                         family = pfc.Families[0];
                 }
@@ -60,12 +73,13 @@ public sealed class FontPreviewService : IFontPreviewService
 
             if (family is null)
             {
+                if (File.Exists(fontPathOrFamily)) throw new InvalidDataException("Không đọc được font nguồn.");
                 try { family = new FontFamily(fontPathOrFamily); }
-                catch { family = FontFamily.GenericSansSerif; }
+                catch { throw new InvalidDataException("Không tìm thấy font đã chọn."); }
             }
 
-            int big = Math.Clamp(fontSize + 6, 20, 96);
-            var styleTitle = family.IsStyleAvailable(FontStyle.Bold) ? FontStyle.Bold : FontStyle.Regular;
+            int big = Math.Clamp(fontSize, 8, 96);
+            var styleTitle = family.IsStyleAvailable(FontStyle.Regular) ? FontStyle.Regular : FontStyle.Bold;
             var styleBody = family.IsStyleAvailable(FontStyle.Regular) ? FontStyle.Regular : FontStyle.Bold;
 
             using var title = new Font(family, big, styleTitle, GraphicsUnit.Pixel);
@@ -94,7 +108,7 @@ public sealed class FontPreviewService : IFontPreviewService
 
             // Đảm bảo chiều rộng đủ lớn cho font viết tay/uốn lượn và không bao giờ bị cắt mép phải
             int paddingX = 28;
-            int width = Math.Max(1400, (int)Math.Ceiling(maxTextWidth) + paddingX * 2 + 50);
+            int width = Math.Min(16000, Math.Max(720, (int)Math.Ceiling(maxTextWidth) + paddingX * 2 + 24));
 
             // Khoảng cách dòng thoáng đãng, tính thêm không gian cho dấu thanh và đuôi chữ (g, y, p, q, j)
             float extraLinePadding = Math.Max(18f, big * 0.32f);
@@ -105,10 +119,10 @@ public sealed class FontPreviewService : IFontPreviewService
             int height = (int)Math.Ceiling(y3 + sizeBody2.Height + 40f);
 
             using var bmp = new Bitmap(width, height);
-            bmp.SetResolution(120, 120);
+            bmp.SetResolution(96, 96);
             using var g = Graphics.FromImage(bmp);
             // Nền xám hiện đại (Slate Gray #282A36), tương phản xuất sắc giúp nét chữ rõ ràng và nổi bật
-            g.Clear(Color.FromArgb(23, 26, 31));
+            g.Clear(Color.FromArgb(18, 28, 46));
             g.SmoothingMode = SmoothingMode.HighQuality;
             g.InterpolationMode = InterpolationMode.HighQualityBicubic;
             g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
@@ -130,6 +144,8 @@ public sealed class FontPreviewService : IFontPreviewService
         finally
         {
             pfc?.Dispose();
+            if (fontMem != IntPtr.Zero)
+                System.Runtime.InteropServices.Marshal.FreeCoTaskMem(fontMem);
         }
     }
 }

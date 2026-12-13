@@ -14,7 +14,7 @@ try {
   $mount=Join-Path $game 'Client\Saved\Resources\3.8.0\Mount'
   New-Item -ItemType Directory -Path $win,$paks,$mount -Force|Out-Null
   [IO.File]::WriteAllText((Join-Path $win 'Client-Win64-Shipping.exe'),'FAKE_QA_EXE')
-  $names=@('MountOption_Pack_LY_UHD.txt','MountOption_Pack_Volume.txt','MountLauncher.txt','MountLang_en.txt')
+  $names=@('MountOption_Pack_LY_UHD.txt','MountOption_Pack_Volume.txt','MountLauncher.txt','MountLang_en.txt','MountResource.txt','MountResource_SD.txt')
   foreach($name in $names){
     [IO.File]::WriteAllText((Join-Path $mount $name),'STOCK_MOUNT')
   }

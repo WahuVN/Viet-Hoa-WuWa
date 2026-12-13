@@ -42,6 +42,24 @@ public partial class HomePage : UserControl, IPageView
         _installVm.InstallationStateChanged += (_, _) => _vm.OnActivated();
     }
 
+    // Expand only the design canvas on wide windows. Uniform Viewbox scaling still
+    // protects the full installer UI on narrow/short windows; fixed side columns
+    // stay the same size and the flexible center absorbs the spare width.
+    private void OnHomeDesignSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (HomeViewport is null || HomeDesignGrid is null ||
+            HomeViewport.ActualWidth <= 0 || HomeViewport.ActualHeight <= 0)
+            return;
+
+        var margin = HomeDesignGrid.Margin;
+        var designHeight = Math.Max(HomeDesignGrid.MinHeight, HomeDesignGrid.ActualHeight)
+                         + margin.Top + margin.Bottom;
+        var width = Math.Max(1000, HomeViewport.ActualWidth / HomeViewport.ActualHeight
+                                 * designHeight - margin.Left - margin.Right);
+        if (double.IsFinite(width) && Math.Abs(HomeDesignGrid.Width - width) >= 1)
+            HomeDesignGrid.Width = width;
+    }
+
     private void OnPageLoaded(object sender, RoutedEventArgs e) => ResumeVideo();
 
     private void OnPageUnloaded(object sender, RoutedEventArgs e)
@@ -119,7 +137,7 @@ public partial class HomePage : UserControl, IPageView
         }
         else if (!_installVm.Busy)
         {
-            MessageBox.Show(
+            VHWuWa.App.Services.WahuDialog.Show(
                 _installVm.Summary,
                 "Cài Việt hóa",
                 MessageBoxButton.OK,

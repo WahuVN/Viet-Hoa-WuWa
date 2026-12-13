@@ -59,14 +59,14 @@ public partial class GuideViewModel : ObservableObject
 
     private void ApplyFilter()
     {
+        var oldSelection = Selected?.FileName;
         Guides.Clear();
         foreach (var g in _all)
             if (string.IsNullOrWhiteSpace(Search)
                 || g.Title.Contains(Search, StringComparison.OrdinalIgnoreCase)
                 || g.Summary.Contains(Search, StringComparison.OrdinalIgnoreCase))
                 Guides.Add(g);
-        if (Selected is not null && !Guides.Any(item => item.FileName == Selected.FileName))
-            Selected = Guides.FirstOrDefault();
+        Selected = Guides.FirstOrDefault(item => item.FileName == oldSelection) ?? Guides.FirstOrDefault();
     }
 
     partial void OnSelectedChanged(GuideEntry? value)
@@ -82,23 +82,7 @@ public partial class GuideViewModel : ObservableObject
         catch (Exception ex) { Blocks.Add(new GuideBlock("p", "Lỗi đọc hướng dẫn: " + ex.Message)); }
     }
 
-    private static string Clean(string s)
-    {
-        s = s.Replace("**", "").Replace("`", "");
-        // [text](url) -> text
-        int i;
-        while ((i = s.IndexOf('[')) >= 0)
-        {
-            int j = s.IndexOf(']', i);
-            if (j < 0) break;
-            int k = (j + 1 < s.Length && s[j + 1] == '(') ? s.IndexOf(')', j) : -1;
-            var text = s.Substring(i + 1, j - i - 1);
-            if (k > 0) s = s.Remove(i, k - i + 1).Insert(i, text);
-            else s = s.Remove(j, 1).Remove(i, 1);
-        }
-        return s.Trim();
-    }
-
+    private static string Clean(string s) => s.Replace("**", "").Replace(((char)96).ToString(), "").Trim();
     private static IEnumerable<GuideBlock> ParseMarkdown(string md)
     {
         var inCode = false;
@@ -125,20 +109,32 @@ public partial class GuideViewModel : ObservableObject
     [RelayCommand]
     private void OpenFolder()
     {
-        if (Directory.Exists(_guidesDir)) Process.Start(new ProcessStartInfo(_guidesDir) { UseShellExecute = true });
+        try
+        {
+            if (!Directory.Exists(_guidesDir)) throw new DirectoryNotFoundException("Chưa có thư mục tài liệu.");
+            Process.Start(new ProcessStartInfo(_guidesDir) { UseShellExecute = true });
+        }
+        catch (Exception ex) { VHWuWa.App.Services.WahuDialog.Show(ex.Message, "Không mở được tài liệu"); }
     }
 
     [RelayCommand]
-    private void OpenSupport()
+    private void OpenSupport() => OpenWeb("https://discord.gg/Gy5YQ84Yc2");
+    [RelayCommand]
+    private void OpenIssues() => OpenWeb("https://github.com/WahuVN/Viet-Hoa-WuWa/issues");
+    [RelayCommand]
+    private void OpenReleases() => OpenWeb("https://github.com/WahuVN/Viet-Hoa-WuWa/releases");
+
+    public void OpenWeb(string url)
     {
-        // Official community help; no Discord bot tokens or private endpoints.
         try
         {
-            Process.Start(new ProcessStartInfo("https://discord.gg/Gy5YQ84Yc2") { UseShellExecute = true });
+            if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme is not ("https" or "http"))
+                throw new InvalidOperationException("Liên kết không hợp lệ.");
+            Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true });
         }
         catch (Exception ex)
         {
-            Blocks.Add(new GuideBlock("note", "Không mở được Discord: " + ex.Message));
+            VHWuWa.App.Services.WahuDialog.Show("Không mở được liên kết. " + ex.Message + "\n\n" + url, "Mở liên kết");
         }
     }
 }

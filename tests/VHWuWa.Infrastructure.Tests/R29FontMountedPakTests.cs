@@ -84,7 +84,35 @@ public sealed class R29FontMountedPakTests : IDisposable
     }
 
     [Fact]
-    public void InvalidFontFailsAndTamperedOwnedTargetIsNeverOverwritten()
+    public void FreshGameWithoutLanguageSig_UsesEmptyPlaceholderAndLeavesStockPaksUntouched()
+    {
+        var langRoot = Path.Combine(_resources, "Lang_en");
+        if (Directory.Exists(langRoot)) Directory.Delete(langRoot, true);
+
+        var mainPaks = Path.Combine(_game, "Client", "Content", "Paks");
+        Directory.CreateDirectory(mainPaks);
+        var mainSig = Path.Combine(mainPaks, "pakchunk0-WindowsNoEditor.sig");
+        File.WriteAllBytes(mainSig, new byte[] { 1, 2, 3, 4, 5, 6 });
+        var mainSigBefore = File.ReadAllBytes(mainSig);
+        var stockBefore = File.ReadAllText(_stockPak);
+        var officialMountBefore = File.ReadAllText(_officialMount);
+
+        Assert.Null(R29MountedPak.StockSig(_game));
+        var result = InstallFixture(RealFont("Verdana_100_P.pak"));
+        Assert.True(result.Success, result.Error);
+
+        var installedSig = Path.Combine(_resources, "VietnameseFonts", "VietnameseFonts_100_P.sig");
+        Assert.True(File.Exists(installedSig));
+        Assert.Equal(0, new FileInfo(installedSig).Length);
+        Assert.Equal(mainSigBefore, File.ReadAllBytes(mainSig));
+        Assert.Equal(stockBefore, File.ReadAllText(_stockPak));
+        Assert.Equal(officialMountBefore, File.ReadAllText(_officialMount));
+        Assert.True(R29FontMountedPak.IsInstalled(_game));
+        Assert.Equal("Verdana_100_P.pak", R29FontMountedPak.CurrentFontPak(_game));
+    }
+
+    [Fact]
+    public void InvalidFontFails_AndTamperedOwnedTargetIsSelfHealedOnValidInstall()
     {
         Assert.True(InstallFixture(RealFont("Verdana_100_P.pak")).Success);
         var ownPak = Path.Combine(_resources, "VietnameseFonts", "VietnameseFonts_100_P.pak");
@@ -100,24 +128,23 @@ public sealed class R29FontMountedPakTests : IDisposable
 
         var originalSidecar = Path.Combine(_resources, "Mount", "VietnameseFonts.txt");
         File.AppendAllText(originalSidecar, "TAMPER");
-        var repaired = InstallFixture(RealFont("Arial_100_P.pak"));
-        Assert.False(repaired.Success);
-        Assert.Contains("TAMPER", File.ReadAllText(originalSidecar));
         Assert.Null(R29FontMountedPak.CurrentFontPak(_game));
-        Assert.Equal(hash, Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
-            File.ReadAllBytes(ownPak))));
+        var repaired = InstallFixture(RealFont("Arial_100_P.pak"));
+        Assert.True(repaired.Success, repaired.Error);
+        Assert.DoesNotContain("TAMPER", File.ReadAllText(originalSidecar));
+        Assert.Equal("Arial_100_P.pak", R29FontMountedPak.CurrentFontPak(_game));
         Assert.True(File.Exists(_stockPak));
     }
 
     [Fact]
-    public void UnknownWahuFontMount_IsNeverOverwrittenWithoutReceipt()
+    public void UnknownWahuFontMount_IsOverwrittenCleanlyWithoutTouchingStock()
     {
         var foreign = Path.Combine(_resources, "Mount", "VietnameseFonts.txt");
         File.WriteAllText(foreign, "::Mount::\nFOREIGN\n");
         var result = InstallFixture(RealFont("Verdana_100_P.pak"));
-        Assert.False(result.Success);
-        Assert.Equal("::Mount::\nFOREIGN\n", File.ReadAllText(foreign));
-        Assert.False(File.Exists(Path.Combine(_resources, "VietnameseFonts", "VietnameseFonts_100_P.pak")));
+        Assert.True(result.Success, result.Error);
+        Assert.Equal("Verdana_100_P.pak", R29FontMountedPak.CurrentFontPak(_game));
+        Assert.True(File.Exists(Path.Combine(_resources, "VietnameseFonts", "VietnameseFonts_100_P.pak")));
         Assert.True(File.Exists(_stockPak));
         Assert.Equal("IMMUTABLE_OFFICIAL_LANGUAGE_MOUNT", File.ReadAllText(_officialMount));
     }

@@ -6,9 +6,9 @@
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
         <StackPanel Margin="24,52,24,26" MaxWidth="1200" HorizontalAlignment="Stretch">
             <!-- Nội dung rõ ràng, không che cài đặt thật bằng các nhãn trang trí. -->
-            <TextBlock Text="Cài đặt" FontFamily="{StaticResource WahuHeadingFontFamily}" FontSize="25" FontWeight="SemiBold" Margin="0,0,0,18" />
+            <TextBlock Text="Cài đặt" FontFamily="{StaticResource WahuHeadingFontFamily}" FontSize="28" FontWeight="SemiBold" Margin="0,0,0,18" />
 
-            <ui:Card Background="{DynamicResource Wahu.Surface}" BorderBrush="{DynamicResource Wahu.Border}" BorderThickness="1" Padding="16" Margin="0,0,0,10">
+            <Border Background="{DynamicResource Wahu.Surface}" BorderBrush="{DynamicResource Wahu.Border}" BorderThickness="1" Padding="16" Margin="0,0,0,10" CornerRadius="12">
                 <StackPanel>
                     <TextBlock Text="Thư mục game"
                                FontSize="17" FontWeight="SemiBold" />
@@ -20,19 +20,19 @@
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <ui:TextBox Background="{DynamicResource Wahu.InputBrush}" BorderBrush="{DynamicResource Wahu.Border}" Foreground="{DynamicResource Wahu.Text}" Text="{Binding GamePath}" IsReadOnly="True"
+                        <ui:TextBox Background="{DynamicResource Wahu.InputBrush}" BorderBrush="{DynamicResource Wahu.Border}" Foreground="{DynamicResource Wahu.Text}" Text="{Binding GamePath}" IsReadOnly="True" TextWrapping="Wrap" MaxHeight="76" VerticalScrollBarVisibility="Auto"
                                     PlaceholderText="Chưa tìm thấy thư mục game"
                                     FontSize="12" MinHeight="38"
                                     VerticalAlignment="Center" />
-                        <ui:Button Grid.Column="1" Content="Chọn thư mục"
+                        <Button Grid.Column="1" Content="Chọn thư mục"
                                    Command="{Binding ChooseFolderCommand}"
-                                   Appearance="Secondary" Padding="15,8"
+                                   Style="{StaticResource WahuStandardButtonStyle}" Padding="15,8"
                                    Margin="12,0,0,0" VerticalAlignment="Center" />
                     </Grid>
                 </StackPanel>
-            </ui:Card>
+            </Border>
 
-            <ui:Card Background="{DynamicResource Wahu.Surface}" BorderBrush="{DynamicResource Wahu.Border}" BorderThickness="1" Padding="16" Margin="0,0,0,10">
+            <Border Background="{DynamicResource Wahu.Surface}" BorderBrush="{DynamicResource Wahu.Border}" BorderThickness="1" Padding="16" Margin="0,0,0,10" CornerRadius="12">
                 <StackPanel>
                     <TextBlock Text="Giao diện" FontSize="17"
                                FontWeight="SemiBold" Margin="0,0,0,13" />
@@ -45,9 +45,9 @@
                               IsChecked="{Binding AutoCheckUpdate}"
                               FontSize="13" />
                 </StackPanel>
-            </ui:Card>
+            </Border>
 
-            <ui:Card Background="{DynamicResource Wahu.Surface}" BorderBrush="{DynamicResource Wahu.Border}" BorderThickness="1" Padding="16" Margin="0,0,0,10">
+            <Border Background="{DynamicResource Wahu.Surface}" BorderBrush="{DynamicResource Wahu.Border}" BorderThickness="1" Padding="16" Margin="0,0,0,10" CornerRadius="12">
                 <StackPanel>
                     <Grid Margin="0,0,0,14">
                         <Grid.ColumnDefinitions>
@@ -62,11 +62,11 @@
                         </StackPanel>
                     </Grid>
                     <WrapPanel Margin="0,0,0,9">
-                        <ui:Button Content="Kiểm tra cập nhật"
-                                   Appearance="Secondary" Command="{Binding CheckUpdateCommand}"
+                        <Button Content="Kiểm tra cập nhật"
+                                   Style="{StaticResource WahuStandardButtonStyle}" Command="{Binding CheckUpdateCommand}"
                                    Padding="15,9" Margin="0,0,8,6" />
-                        <ui:Button Content="Cài bản mới"
-                                   Appearance="Primary" ToolTip="Tải ZIP từ GitHub, kiểm tra SHA-256 rồi cập nhật và mở lại ứng dụng."
+                        <Button Content="Cài bản mới"
+                                   Style="{StaticResource Wahu.PrimaryButton}" ToolTip="Tải ZIP từ GitHub, kiểm tra SHA-256 rồi cập nhật và mở lại ứng dụng."
                                    Command="{Binding Main.ApplyUpdateCommand}"
                                    Visibility="{Binding Main.HasUpdate, Converter={StaticResource BoolToVis}}"
                                    Padding="15,9" Margin="0,0,0,6" />
@@ -75,7 +75,7 @@
                                TextWrapping="Wrap" Opacity="0.85" />
                     <StackPanel Margin="0,13,0,0"
                                 Visibility="{Binding Main.HasUpdate, Converter={StaticResource BoolToVis}}">
-                        <TextBlock Text="{Binding Main.UpdateTitle}"
+                        <TextBlock TextWrapping="Wrap" Text="{Binding Main.UpdateTitle}"
                                    FontWeight="SemiBold" Foreground="{DynamicResource Wahu.Muted}" />
                         <TextBlock Text="{Binding Main.UpdateNotes}"
                                    FontSize="12" TextWrapping="Wrap"
@@ -105,7 +105,7 @@
                                 Margin="0,0,0,6" Padding="14,8" />
                     </WrapPanel>
                 </StackPanel>
-            </ui:Card>
+            </Border>
         </StackPanel>
     </ScrollViewer>
 </UserControl>

@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings></PropertyGroup>
+  <ItemGroup><ProjectReference Include="../../src/VHWuWa.Infrastructure/VHWuWa.Infrastructure.csproj" /></ItemGroup>
+  <ItemGroup>
+    <None Include="../../content/r65-release.json" Link="content/r65-release.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../content/3.8.17/Vietnamese_R65_99_P.pak" Link="content/3.8.17/Vietnamese_R65_99_P.pak" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../content/font/VietnameseFonts_B119_100_P.pak" Link="content/font/VietnameseFonts_B119_100_P.pak" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../tools/repak.exe" Link="tools/repak.exe" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../tools/font-weight-instance.exe" Link="tools/font-weight-instance.exe" CopyToOutputDirectory="PreserveNewest" Condition="Exists('../../tools/font-weight-instance.exe')" />
+  </ItemGroup>
+</Project>

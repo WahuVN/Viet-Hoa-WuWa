@@ -147,23 +147,39 @@ if(($r29On -or $r29FontOn) -and ($names -contains 'version.dll') -and !$oldPak -
 $otherMounts=@()
 if(Test-Path -LiteralPath $r29Mount -PathType Container){
  $otherMounts=@(Get-ChildItem -LiteralPath $r29Mount -File -Filter '*.txt' |
-   Where-Object { $_.Name -notlike 'MountLang_*' -and $_.Name -notlike 'MountOption_Pack_*' -and $_.Name -notin @('MountLauncher.txt','Vietnamese.txt','VietnameseFonts.txt','wahuviethoa.txt','wahufont.txt') } |
+   Where-Object { $_.Name -notlike 'MountLang_*' -and $_.Name -notlike 'MountOption_Pack_*' -and $_.Name -notlike 'MountResource*' -and $_.Name -notin @('MountLauncher.txt','Vietnamese.txt','VietnameseFonts.txt','wahuviethoa.txt','wahufont.txt') } |
    Select-Object -First 30 -ExpandProperty Name)
 }
 if($r29On -and $otherMounts.Count -gt 0){
  $warnings.Add('CO MOUNT KHAC CUNG R29: can kiem tra mod khac; chua khang dinh xung dot.')
 }
+$releaseMetaPath=Join-Path (Split-Path $PSScriptRoot -Parent) 'content\r65-release.json'
+$releaseMeta=$null
+if(Test-Path -LiteralPath $releaseMetaPath -PathType Leaf){
+ try { $releaseMeta=Get-Content -LiteralPath $releaseMetaPath -Encoding UTF8 -Raw | ConvertFrom-Json } catch { }
+}
+$expectedR29Sha=if($releaseMeta -and $releaseMeta.pakSha256){[string]$releaseMeta.pakSha256}else{$null}
+$releaseResourceVersion=if($releaseMeta -and $releaseMeta.resourceVersion){[string]$releaseMeta.resourceVersion}else{$null}
+$detectedGameResourceVersion=$null
+$mountResourcePath=Join-Path $r29Mount 'MountResource.txt'
+if(Test-Path -LiteralPath $mountResourcePath -PathType Leaf){
+ $mountResourceRaw=Get-Content -LiteralPath $mountResourcePath -Raw
+ $versions=@([regex]::Matches($mountResourceRaw,'Resource/(\d+\.\d+\.\d+)/') | ForEach-Object {$_.Groups[1].Value})
+ if($versions.Count -gt 0){$detectedGameResourceVersion=($versions | Sort-Object {[version]$_} -Descending | Select-Object -First 1)}
+}
 $r29Sha=$null
 if($r29Files.pak){
  $r29Sha=(Get-FileHash -LiteralPath $r29Pak -Algorithm SHA256).Hash
- if($r29Sha -ine '38527E34FFEB8EF7538206D3D4DBD5CBAC54A1E6CD9D0957501035FF41A8E598'){
-  $warnings.Add('PAK DANG CAI KHONG KHOP SHA256 R29 da phat hanh: co the la ban khac hoac da thay doi.')
+ if($expectedR29Sha -and $r29Sha -ine $expectedR29Sha){
+  $warnings.Add('PAK DANG CAI KHONG KHOP SHA256 R65 cua source hien tai: co the la ban cu hoac da thay doi.')
  }
 }
 $r29Info=[ordered]@{
   filesComplete=$r29On
   fontFilesComplete=$r29FontOn
-  resourceVersion='3.8.11'
+  resourceVersion=$releaseResourceVersion
+  detectedGameResourceVersion=$detectedGameResourceVersion
+  expectedPakSha256=$expectedR29Sha
   gameResourceFolder='3.8.0'
   files=$r29Files
   pakSha256=$r29Sha

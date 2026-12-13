@@ -12,11 +12,26 @@ namespace VHWuWa.Infrastructure;
 /// </summary>
 public static class R29MountedPak
 {
-    public const string Release = "R29";
-    public const string ResourceVersion = "3.8.13";
-    public const string ArchiveName = "Vietnamese_R29_99_P.pak";
-    public const string ArchiveSha256 = "C5B22FA5D4E9A3949ADC6482789B2D9295AF05274F2F58D5648EBF832A98E5B8";
-    public const long ArchiveBytes = 125954887;
+    // Historical class name is kept for upgrade compatibility; these values
+    // define the CURRENT translation release shipped by the application.
+    public const string Release = "R65";
+    public const string ResourceVersion = "3.8.17";
+    public const string ArchiveName = "Vietnamese_R65_99_P.pak";
+    public const string ArchiveSha256 = "8B701DDEF3D8150B97FC8A1F58F9622850FEA295B794EF800A4FF5174D361207";
+    public const long ArchiveBytes = 127011651;
+
+    private static readonly HashSet<string> KnownPriorArchiveSha256 = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "C5B22FA5D4E9A3949ADC6482789B2D9295AF05274F2F58D5648EBF832A98E5B8", // public v3.0.26
+        "BE3E6CAB3E3F3494BF71EFCC316AA60BE72877F8F313B9C25323778CD48CB538", // R51
+        "976C18FA63FFB90035F71351613DD521A1C1D9A17ACB55B5F8BFF5BB0F15C920", // R58
+        "1BFAE13714753893349F44B9A567A91CFA4475062770E1B3DC83F21BF722921C", // R59 V12
+        "6A778C1A56279932C2CFF4456B1F56A486E126AAEFAC51AF63ED52D1C89598CF", // R60 B21
+        "ECA41CBB2D0F155158737F449C8A6E7B39624938C385555C8CB6B197CBAE3265", // R61
+        "CAA3804C3964D974E15A943050C36D46FA007CF89B2CFA3E8158A99E3C6C62A7", // R62
+        "E2AA88A53D01BADD8E2BE0AD5CD003FD3CE385D518C3195C5CC6084BB412A454", // R63 / v3.0.27
+        "EF859FD0C3DB9F191EF3BFF13EFAA684EB508C06D37DBB36E31E4A6A09CADCFC", // R64 / public v3.0.28
+    };
 
     private const string StagedPakName = "Vietnamese_99_P.pak";
     private const string StagedSigName = "Vietnamese_99_P.sig";
@@ -25,8 +40,46 @@ public static class R29MountedPak
     public static string Source(string appDirectory) =>
         Path.Combine(appDirectory, "content", ResourceVersion, ArchiveName);
 
-    private static string GameResourceDir(string gameRoot) =>
-        Path.Combine(gameRoot, "Client", "Saved", "Resources", "3.8.0");
+    public static string ResolveResourceDir(string gameRoot)
+    {
+        var resourcesRoot = Path.Combine(gameRoot, "Client", "Saved", "Resources");
+        try
+        {
+            if (Directory.Exists(resourcesRoot))
+            {
+                Version? bestPopulated = null;
+                string? bestPopulatedPath = null;
+                Version? bestAny = null;
+                string? bestAnyPath = null;
+                foreach (var dir in Directory.EnumerateDirectories(resourcesRoot, "*", SearchOption.TopDirectoryOnly))
+                {
+                    if ((File.GetAttributes(dir) & FileAttributes.ReparsePoint) != 0) continue;
+                    var name = Path.GetFileName(dir);
+                    if (!Version.TryParse(name, out var ver)) continue;
+                    var hasStock = Directory.Exists(Path.Combine(dir, "Mount"))
+                        || Directory.Exists(Path.Combine(dir, "Resource"))
+                        || Directory.Exists(Path.Combine(dir, "ResManifest"))
+                        || Directory.EnumerateDirectories(dir, "Lang_*", SearchOption.TopDirectoryOnly).Any();
+                    if (hasStock && (bestPopulated is null || ver > bestPopulated))
+                    {
+                        bestPopulated = ver;
+                        bestPopulatedPath = dir;
+                    }
+                    if (bestAny is null || ver > bestAny)
+                    {
+                        bestAny = ver;
+                        bestAnyPath = dir;
+                    }
+                }
+                if (bestPopulatedPath is not null) return bestPopulatedPath;
+                if (bestAnyPath is not null) return bestAnyPath;
+            }
+        }
+        catch { }
+        return Path.Combine(resourcesRoot, "3.8.0");
+    }
+
+    private static string GameResourceDir(string gameRoot) => ResolveResourceDir(gameRoot);
 
     private static string MountDir(string gameRoot) =>
         Path.Combine(GameResourceDir(gameRoot), "Mount");
@@ -180,7 +233,7 @@ public static class R29MountedPak
 
     public static bool ReleaseRequired(string appDirectory)
     {
-        if (File.Exists(Path.Combine(appDirectory, "content", "r29-release.json")))
+        if (File.Exists(Path.Combine(appDirectory, "content", "r65-release.json")))
             return true;
         var entry = System.Reflection.Assembly.GetEntryAssembly()?.GetName();
         return string.Equals(entry?.Name, "VHWuWa", StringComparison.OrdinalIgnoreCase)
@@ -193,12 +246,25 @@ public static class R29MountedPak
         {
             var file = Source(appDirectory);
             return File.Exists(file) && new FileInfo(file).Length == ArchiveBytes
-                && ShaMatches(file, ArchiveSha256);
+                && ShaMatches(file, ArchiveSha256)
+                && PakV12Converter.TryVerifyV12(file, out _);
         }
         catch (IOException) { return false; }
         catch (UnauthorizedAccessException) { return false; }
     }
 
+
+    public static bool HasAnyFiles(string gameRoot)
+    {
+        try
+        {
+            return File.Exists(DestinationMount(gameRoot))
+                || File.Exists(DestinationPak(gameRoot))
+                || File.Exists(DestinationSig(gameRoot))
+                || Directory.Exists(DestinationDir(gameRoot));
+        }
+        catch { return false; }
+    }
 
     public static bool IsInstalled(string gameRoot)
     {
@@ -209,7 +275,8 @@ public static class R29MountedPak
             var sidecar = DestinationMount(gameRoot);
             if (!File.Exists(pak) || !File.Exists(sig) || !File.Exists(sidecar)
                 || new FileInfo(pak).Length != ArchiveBytes
-                || !ShaMatches(pak, ArchiveSha256)) return false;
+                || !ShaMatches(pak, ArchiveSha256)
+                || !PakV12Converter.TryVerifyV12(pak, out _)) return false;
             var expected = SidecarText(Sha(pak, HashAlgorithmName.SHA1),
                 Sha(sig, HashAlgorithmName.SHA1));
             return string.Equals(File.ReadAllText(sidecar, Encoding.UTF8), expected,
@@ -262,10 +329,10 @@ public static class R29MountedPak
         try
         {
             if (!PackageVerified(appDirectory))
-                return Result.Fail("R29 thiếu gói hoặc SHA-256 sai; chưa dọn mod.");
-            var sig = StockSig(gameRoot);
-            if (sig is null || !File.Exists(sig) || HasUnsafeAncestor(sig, gameRoot))
-                return Result.Fail("Không xác minh được SIG gốc của game; chưa dọn mod.");
+                return Result.Fail("R65 thiếu gói hoặc SHA-256 sai; chưa dọn mod.");
+            // Custom R29 uses its own empty sidecar SIG. Runtime QA on 3.8.15 proved
+            // Kuro V12 + placeholder SIG is mounted, while copying an unrelated stock
+            // language SIG is unnecessary and can make provenance ambiguous.
             if (new[] { DestinationDir(gameRoot), MountDir(gameRoot) }
                 .Any(p => HasUnsafeAncestor(p, gameRoot)))
                 return Result.Fail("Đường dẫn tài nguyên chứa liên kết ngoài; chưa dọn mod.");
@@ -286,13 +353,7 @@ public static class R29MountedPak
         try
         {
             if (!PackageVerified(appDirectory))
-                return Result.Fail("R29 thiếu gói hoặc SHA-256 sai. Không thay đổi file game.");
-            var sourceSig = StockSig(gameRoot);
-            if (sourceSig is null || !File.Exists(sourceSig))
-                return Result.Fail("Không xác minh được SIG game. Chưa ghi file Việt hóa.");
-            if (HasUnsafeAncestor(sourceSig, gameRoot))
-                return Result.Fail("SIG game nằm trong đường dẫn có liên kết ngoài.");
-
+                return Result.Fail("R65 thiếu gói hoặc SHA-256 sai. Không thay đổi file game.");
             var pak = DestinationPak(gameRoot);
             var sig = DestinationSig(gameRoot);
             var sidecar = DestinationMount(gameRoot);
@@ -300,36 +361,45 @@ public static class R29MountedPak
             if (destinations.Any(p => HasUnsafeAncestor(p, gameRoot)))
                 return Result.Fail("Thư mục Việt hóa chứa liên kết ngoài; từ chối ghi đè.");
 
-            // A foreign or partial installation in these same three paths must NOT be
-            // overwritten. Only a complete, SHA-verified WAHU R29 install is owned.
-            if (destinations.Any(File.Exists) && !IsInstalled(gameRoot))
-                return Result.Fail("Đã có tệp tại vị trí R29 nhưng không xác minh được chủ sở hữu. "
-                    + "Không ghi đè file lạ; hãy sao lưu và đối chiếu trước.");
-
-            var sourceSigHash = Sha(sourceSig, HashAlgorithmName.SHA256);
+            // Clean any blocking directory or stale/foreign file at our managed paths and overwrite cleanly.
+            foreach (var target in new[] { DestinationDir(gameRoot), MountDir(gameRoot) })
+            {
+                if (File.Exists(target) && !HasReparsePoint(target))
+                {
+                    PrepareForOverwrite(target);
+                    File.Delete(target);
+                }
+            }
             Directory.CreateDirectory(DestinationDir(gameRoot));
             Directory.CreateDirectory(MountDir(gameRoot));
+            foreach (var target in destinations)
+            {
+                if (Directory.Exists(target) && !HasReparsePoint(target))
+                    Directory.Delete(target, recursive: true);
+            }
 
             var suffix = ".wahu-" + Guid.NewGuid().ToString("N");
             var stagePaths = destinations.Select(p => p + suffix + ".new").ToArray();
             staged.AddRange(stagePaths);
-            File.Copy(Source(appDirectory), stagePaths[0], overwrite: false);
-            File.Copy(sourceSig, stagePaths[1], overwrite: false);
-            if (!ShaMatches(stagePaths[0], ArchiveSha256)
-                || !Sha(stagePaths[1], HashAlgorithmName.SHA256).Equals(sourceSigHash,
-                    StringComparison.OrdinalIgnoreCase))
-                throw new IOException("PAK hoặc SIG tạm không khớp SHA-256.");
+            File.Copy(Source(appDirectory), stagePaths[0], overwrite: true);
+            File.WriteAllBytes(stagePaths[1], Array.Empty<byte>());
+
+            if (!ShaMatches(stagePaths[0], ArchiveSha256))
+                throw new IOException("PAK R65 tạm không khớp SHA-256.");
+            if (!PakV12Converter.TryVerifyV12(stagePaths[0], out var v12Error))
+                throw new IOException("PAK R65 tạm không phải Kuro V12 hợp lệ: " + v12Error);
             File.WriteAllText(stagePaths[2],
                 SidecarText(Sha(stagePaths[0], HashAlgorithmName.SHA1),
                     Sha(stagePaths[1], HashAlgorithmName.SHA1)),
                 new UTF8Encoding(false));
 
-            // Stage fully first; move verified WAHU-owned files aside before replacing.
+            // Stage fully first; strip attributes and move any existing files aside before replacing.
             for (var i = 0; i < destinations.Length; i++)
             {
                 if (!File.Exists(destinations[i])) continue;
+                PrepareForOverwrite(destinations[i]);
                 var backup = destinations[i] + suffix + ".old";
-                File.Move(destinations[i], backup);
+                File.Move(destinations[i], backup, overwrite: true);
                 old.Add((destinations[i], backup));
             }
             for (var i = 0; i < destinations.Length; i++)
@@ -340,11 +410,22 @@ public static class R29MountedPak
             if (!IsInstalled(gameRoot))
                 throw new IOException("Kiểm tra bản dịch sau khi cài không khớp SHA.");
 
-            // Delete only backups of the R29 files we already verified as ours.
+            // Delete backups and any leftover staging/temp artifacts inside Vietnamese/.
             foreach (var (_, backup) in old)
-                try { if (File.Exists(backup)) File.Delete(backup); }
-                catch (IOException) { /* keep backup for manual cleanup */ }
-                catch (UnauthorizedAccessException) { /* retain recoverable backup */ }
+                try { if (File.Exists(backup)) File.Delete(backup); } catch { }
+            try
+            {
+                var managedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { StagedPakName, StagedSigName };
+                foreach (var extra in Directory.EnumerateFiles(DestinationDir(gameRoot), "*", SearchOption.AllDirectories))
+                {
+                    if (!managedNames.Contains(Path.GetFileName(extra)) && !HasReparsePoint(extra))
+                    {
+                        PrepareForOverwrite(extra);
+                        File.Delete(extra);
+                    }
+                }
+            }
+            catch { }
             return Result.Ok();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
@@ -359,7 +440,7 @@ public static class R29MountedPak
                         File.Move(backup, destination);
                 }
                 catch { /* leave .old file for recovery; do not overwrite any file */ }
-            return Result.Fail("Cài PAK R29 thất bại, đã thử khôi phục: " + ex.Message, ex);
+            return Result.Fail("Cài PAK R65 thất bại, đã thử khôi phục: " + ex.Message, ex);
         }
         finally
         {
@@ -368,34 +449,66 @@ public static class R29MountedPak
         }
     }
 
+    public static bool IsKnownPriorInstalled(string gameRoot)
+    {
+        try
+        {
+            if (IsInstalled(gameRoot)) return false;
+            var pak = DestinationPak(gameRoot);
+            var sig = DestinationSig(gameRoot);
+            var sidecar = DestinationMount(gameRoot);
+            if (!File.Exists(pak) || !File.Exists(sig) || !File.Exists(sidecar)) return false;
+            if (new[] { pak, sig, sidecar }.Any(p => HasUnsafeAncestor(p, gameRoot))) return false;
+            var pakSha256 = Sha(pak, HashAlgorithmName.SHA256);
+            if (!KnownPriorArchiveSha256.Contains(pakSha256)) return false;
+            var expected = SidecarText(Sha(pak, HashAlgorithmName.SHA1),
+                Sha(sig, HashAlgorithmName.SHA1));
+            return string.Equals(File.ReadAllText(sidecar, Encoding.UTF8), expected,
+                StringComparison.Ordinal);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return false;
+        }
+    }
+
     public static Result Uninstall(string gameRoot)
     {
         try
         {
-            if (!IsInstalled(gameRoot))
-                return Result.Fail("Không xác minh được đúng 3 tệp R29 đã cài. Không xóa file lạ.");
-
             var mount = DestinationMount(gameRoot);
             var pak = DestinationPak(gameRoot);
             var sig = DestinationSig(gameRoot);
             var modDir = DestinationDir(gameRoot);
+            if (new[] { mount, pak, sig, modDir }.Any(p => HasUnsafeAncestor(p, gameRoot)))
+                return Result.Fail("Thư mục Việt hóa chứa liên kết ngoài; từ chối xóa.");
+            if (!File.Exists(mount) && !File.Exists(pak) && !File.Exists(sig) && !Directory.Exists(modDir))
+                return Result.Ok();
+
             var officialMount = OfficialMount(gameRoot);
             var originalHash = File.Exists(officialMount)
                 ? Sha(officialMount, HashAlgorithmName.SHA256) : null;
 
-            // The sidecar is the activation switch. Remove it before the two PAK resources.
-            File.Delete(mount);
-            File.Delete(sig);
-            File.Delete(pak);
-            if (!Directory.EnumerateFileSystemEntries(modDir).Any()) Directory.Delete(modDir);
+            // Remove sidecar first, then clean all files inside Vietnamese/.
+            if (File.Exists(mount)) { PrepareForOverwrite(mount); File.Delete(mount); }
+            if (File.Exists(sig)) { PrepareForOverwrite(sig); File.Delete(sig); }
+            if (File.Exists(pak)) { PrepareForOverwrite(pak); File.Delete(pak); }
+            if (Directory.Exists(modDir) && !HasReparsePoint(modDir))
+            {
+                foreach (var extra in Directory.EnumerateFiles(modDir, "*", SearchOption.AllDirectories))
+                {
+                    if (!HasReparsePoint(extra)) { PrepareForOverwrite(extra); File.Delete(extra); }
+                }
+                if (!Directory.EnumerateFileSystemEntries(modDir).Any()) Directory.Delete(modDir);
+            }
             if (originalHash is not null && !ShaMatches(officialMount, originalHash))
-                return Result.Fail("Mount gốc bị thay đổi ngoài phạm vi gỡ R29; hãy kiểm tra game.");
+                return Result.Fail("Mount gốc bị thay đổi ngoài phạm vi gỡ R65; hãy kiểm tra game.");
             return Result.Ok();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
                                    or ArgumentException or InvalidDataException)
         {
-            return Result.Fail("Không thể gỡ PAK R29: " + ex.Message, ex);
+            return Result.Fail("Không thể gỡ PAK R65: " + ex.Message, ex);
         }
     }
 }

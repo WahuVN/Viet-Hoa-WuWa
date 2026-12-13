@@ -132,9 +132,11 @@ public abstract partial class PakEditorViewModelBase : ObservableObject
         if (R29MountedPak.PackagePresent(AppContext.BaseDirectory))
         {
             CanInstall = !string.IsNullOrWhiteSpace(_settings.Settings.GamePath);
+            ViAppearance = Wpf.Ui.Controls.ControlAppearance.Primary;
+            HvAppearance = Wpf.Ui.Controls.ControlAppearance.Secondary;
             InstallPromptMessage = CanInstall
-                ? "R29 sẵn sàng. Bấm Cài để ghi đè trực tiếp vào game."
-                : "Chọn thư mục game ở Trang chủ.";
+                ? "R65 hiện chỉ có gói Tên Anh đã xác minh. Trang chỉnh sửa đang ở chế độ chỉ xem; Hán Việt chưa thể lưu/tạo/cài trên R65."
+                : "Chọn thư mục game ở Trang chủ. R65 hiện chỉ có gói Tên Anh đã xác minh; Hán Việt chưa hỗ trợ.";
             return;
         }
         if (staged.Present)
@@ -215,10 +217,13 @@ public abstract partial class PakEditorViewModelBase : ObservableObject
                 throw new InvalidOperationException("Chưa chọn thư mục game ở Trang chủ.");
             if (R29MountedPak.PackagePresent(AppContext.BaseDirectory))
             {
+                if (variant == NameVariant.HanViet)
+                    throw new InvalidOperationException("R65 hiện chưa có PAK Hán Việt tương thích. Không thể cài Hán Việt từ trang chỉnh sửa.");
+
                 var r29Result = await _installer.InstallAsync(game, NameVariant.English, withFont: false);
                 if (!r29Result.Success) throw new InvalidOperationException(r29Result.Error);
-                Status = "Đã ghi đè R29 vào game.";
-                InstallPromptMessage = "R29 đã được ghi đè.";
+                Status = "Đã ghi đè R65 Tên Anh vào game.";
+                InstallPromptMessage = "Đang dùng R65 Tên Anh. Hán Việt chưa hỗ trợ trên R65.";
                 return;
             }
             var staged = StagedPakInspector.Inspect(AppContext.BaseDirectory);
@@ -317,7 +322,7 @@ public partial class CharacterNamesViewModel : PakEditorViewModelBase
     [RelayCommand]
     private async Task ResetBuildAsync()
     {
-        if (MessageBox.Show("Trả toàn bộ tên VI/Hán Việt về mặc định và tạo lại hai PAK?",
+        if (VHWuWa.App.Services.WahuDialog.Show("Trả toàn bộ tên VI/Hán Việt về mặc định và tạo lại hai PAK?",
                 "WuWa Việt Hóa", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
         await RunAsync("Đang khôi phục tên mặc định và tạo lại hai PAK…", async () =>
         {
@@ -541,7 +546,7 @@ public partial class TermsEditorViewModel : PakEditorViewModelBase
     {
         var category = SelectedCategory?.Id;
         if (category is null) return;
-        if (MessageBox.Show($"Khôi phục toàn bộ loại “{SelectedCategory!.Title}” và tạo lại hai PAK?",
+        if (VHWuWa.App.Services.WahuDialog.Show($"Khôi phục toàn bộ loại “{SelectedCategory!.Title}” và tạo lại hai PAK?",
                 "WuWa Việt Hóa", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
         await RunAsync("Đang khôi phục phân khu và tạo lại hai PAK…", async () =>
         {

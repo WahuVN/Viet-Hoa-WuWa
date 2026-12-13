@@ -16,10 +16,10 @@
         <!-- Compact, accessible desktop navigation: restrained slate palette, vector icons,
              clear grouping, hover/focus feedback and a persistent selection rail. -->
         <Style x:Key="WahuNavGlyphStyle" TargetType="{x:Type Path}">
-            <Setter Property="Width" Value="19" />
-            <Setter Property="Height" Value="19" />
+            <Setter Property="Width" Value="18" />
+            <Setter Property="Height" Value="18" />
             <Setter Property="Stretch" Value="Uniform" />
-            <Setter Property="Margin" Value="0,0,13,0" />
+            <Setter Property="Margin" Value="0,0,10,0" />
             <Setter Property="VerticalAlignment" Value="Center" />
             <Setter Property="StrokeThickness" Value="1.65" />
             <Setter Property="StrokeStartLineCap" Value="Round" />
@@ -53,8 +53,8 @@
         <Style x:Key="WahuNavItemStyle" TargetType="{x:Type ListBoxItem}">
             <Setter Property="FontFamily" Value="{StaticResource WahuAppFontFamily}" />
             <Setter Property="MinHeight" Value="40" />
-            <Setter Property="Margin" Value="6,2" />
-            <Setter Property="Padding" Value="13,8" />
+            <Setter Property="Margin" Value="5,2" />
+            <Setter Property="Padding" Value="12,8" />
             <Setter Property="Foreground" Value="{DynamicResource Wahu.SideSecondary}" />
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
@@ -82,7 +82,7 @@
                             <Trigger Property="IsSelected" Value="True">
                                 <Setter TargetName="NavSurface" Property="Background" Value="{DynamicResource Wahu.SideSelected}" />
                                 <Setter TargetName="ActiveRail" Property="Visibility" Value="Visible" />
-                                <Setter TargetName="NavSurface" Property="BorderBrush" Value="#7F918BDB" />
+                                <Setter TargetName="NavSurface" Property="BorderBrush" Value="Transparent" />
                                 <Setter Property="Foreground" Value="{DynamicResource Wahu.SidePrimary}" />
                             </Trigger>
                             <Trigger Property="IsKeyboardFocusWithin" Value="True">
@@ -137,40 +137,36 @@
     <!-- Window controls float above the content rather than occupying a dark strip. -->
     <Grid>
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="211" />
+            <ColumnDefinition Width="204" />
             <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
             <Border Grid.ColumnSpan="2" Height="1" VerticalAlignment="Top" Panel.ZIndex="9" IsHitTestVisible="False" Background="{DynamicResource Wahu.HeaderAccent}"/>
 
             <Border Grid.Column="0" BorderThickness="0,0,1,0"
-                    Background="{DynamicResource Wahu.SideBackground}" BorderBrush="{DynamicResource Wahu.SideBorder}">
+                    Background="{DynamicResource Wahu.WindowBackground}" BorderBrush="{DynamicResource Wahu.SideBorder}">
                 <DockPanel Margin="6,34,6,6">
                     <StackPanel DockPanel.Dock="Bottom" Margin="4,6,4,4">
                         <Border Height="1" Background="{DynamicResource Wahu.SideBorder}" Margin="2,3,2,5" />
 
                         <!-- Banner thông báo khi có bản mới ở sidebar -->
-                        <Border Visibility="{Binding HasUpdate, Converter={StaticResource BoolToVis}}"
+                        <Border Visibility="{Binding ShowUpdateBanner, Converter={StaticResource BoolToVis}}"
                                 Background="{DynamicResource Wahu.SideHover}" BorderBrush="{DynamicResource Wahu.SideBorder}" BorderThickness="1"
                                 CornerRadius="10" Padding="11,9" Margin="0,0,0,9">
                             <StackPanel>
-                                <TextBlock Text="{Binding LatestVersion, StringFormat='Có bản mới v{0}'}"
+                                <TextBlock Text="{Binding UpdateStatus}"
                                            FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource Wahu.SidePrimary}" />
-                                <Grid Margin="0,4,0,0">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="4" />
-                                        <ColumnDefinition Width="*" />
-                                    </Grid.ColumnDefinitions>
-                                    <ui:Button Grid.Column="0" Content="Bản dịch" Appearance="Secondary"
+                                <DockPanel Margin="0,6,0,0" LastChildFill="True">
+                                    <ui:Button DockPanel.Dock="Left" Content="Bản dịch" Appearance="Secondary"
                                                ToolTip="Chỉ tải bản dịch mới, không thay đổi phiên bản ứng dụng"
                                                Command="{Binding ApplyDeltaPakUpdateCommand}"
-                                               IsEnabled="{Binding HasDeltaPak}"
-                                               HorizontalAlignment="Stretch" Padding="2,3" FontSize="11.5" />
-                                    <ui:Button Grid.Column="2" Content="Ứng dụng" Appearance="Secondary"
-                                               ToolTip="Cập nhật ứng dụng và bản dịch, giữ nguyên cấu hình"
+                                               Visibility="{Binding HasDeltaPak, Converter={StaticResource BoolToVis}}"
+                                               Margin="0,0,5,0" Padding="5,5" FontSize="11.5" />
+                                    <ui:Button Content="Cập nhật" Appearance="Secondary"
+                                               ToolTip="Cập nhật ứng dụng, giữ nguyên cấu hình"
                                                Command="{Binding ApplyUpdateCommand}"
-                                               HorizontalAlignment="Stretch" Padding="2,3" FontSize="11.5" />
-                                </Grid>
+                                               Visibility="{Binding HasUpdate, Converter={StaticResource BoolToVis}}"
+                                               HorizontalAlignment="Stretch" Padding="5,5" FontSize="11.5" />
+                                </DockPanel>
                                 <ProgressBar Value="{Binding UpdateProgress}" Maximum="100" Height="3" Margin="0,4,0,0"
                                              Visibility="{Binding IsUpdating, Converter={StaticResource BoolToVis}}" />
                             </StackPanel>

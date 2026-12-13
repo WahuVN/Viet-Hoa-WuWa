@@ -7,7 +7,7 @@
 3. Chọn bản dịch có sẵn và bấm **Cài Việt hóa**.
 4. Mở game, đặt **Text Language = English**.
 
-Với bản PC v3.0.19 đi kèm R29, ứng dụng tự sử dụng gói Việt hóa trong ZIP; không cần chép PAK thủ công. Một số tùy chọn tên/font có thể chưa khả dụng với gói hiện tại.
+Với bản PC v3.0.31 đi kèm R65, cài mới dùng gói `-full.zip`; bản đang cài cũ tự cập nhật qua bridge rồi tải/xác minh R65, không cần chép PAK thủ công. Hán Việt R65 chưa được phát hành nên tùy chọn này vẫn bị khóa.
 
 ## Nếu không thể cài
 

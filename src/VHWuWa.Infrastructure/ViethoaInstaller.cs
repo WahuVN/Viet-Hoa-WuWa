@@ -44,6 +44,7 @@ public sealed class ViethoaInstaller : IViethoaInstaller
     private readonly string _contentDir;
     private readonly string _quarantineRoot;
     private readonly Func<bool> _isGameRunning;
+    private readonly bool _usesDefaultGameRunningDetector;
 
     private sealed class OperationLease : IDisposable
     {
@@ -66,6 +67,7 @@ public sealed class ViethoaInstaller : IViethoaInstaller
         _log = log;
         _contentDir = contentDir ?? Path.Combine(AppContext.BaseDirectory, "content");
         _quarantineRoot = quarantineRoot ?? Path.Combine(AppPaths.AppData, "Quarantine");
+        _usesDefaultGameRunningDetector = isGameRunning is null;
         _isGameRunning = isGameRunning ?? DetectGameRunning;
     }
 
@@ -211,13 +213,12 @@ public sealed class ViethoaInstaller : IViethoaInstaller
                && LatestOfficialManifestContains(gamePath, "Client/Binaries/Win64/version.dll") != true;
     }
 
-    private static bool DetectGameRunning()
+    internal static bool DetectGameRunning()
     {
         try
         {
             var processes = Process.GetProcessesByName("Client-Win64-Shipping")
                 .Concat(Process.GetProcessesByName("Wuthering Waves"))
-                .Concat(Process.GetProcessesByName("launcher_main"))
                 .ToArray();
             try { return processes.Length > 0; }
             finally { foreach (var process in processes) process.Dispose(); }
@@ -227,11 +228,20 @@ public sealed class ViethoaInstaller : IViethoaInstaller
 
     private bool IsGameRunning() => _isGameRunning();
 
+    private bool EnsureGameClosedForInstall(string gamePath)
+    {
+        if (_usesDefaultGameRunningDetector)
+            GameProcessCloseService.EnsureClosedForInstall(gamePath);
+        return _isGameRunning();
+    }
+
     private static string CurrentPackageVersion()
     {
         var version = typeof(ViethoaInstaller).Assembly.GetName().Version;
         return version is null ? "" : $"{version.Major}.{version.Minor}.{version.Build}";
     }
+
+    internal static IDisposable? AcquireFontOperationLock(string gamePath) => TryAcquireOperationLock(gamePath);
 
     private static OperationLease? TryAcquireOperationLock(string gamePath)
     {
@@ -273,6 +283,13 @@ public sealed class ViethoaInstaller : IViethoaInstaller
             {
                 st.Installed = true;
                 st.Version = R29MountedPak.Release;
+                st.Variant = "en";
+                return st;
+            }
+            if (R29MountedPak.IsKnownPriorInstalled(gamePath))
+            {
+                st.Installed = true;
+                st.Version = "R29-cũ";
                 st.Variant = "en";
                 return st;
             }
@@ -433,13 +450,13 @@ public sealed class ViethoaInstaller : IViethoaInstaller
 
         CheckCopy(errors, "PAK bản dịch", sourcePak, Path.Combine(mods, PakName));
         if (!File.Exists(Path.Combine(mods, Path.ChangeExtension(PakName, ".sig"))))
-            errors.Add("Thiếu chữ ký PAK: " + Path.ChangeExtension(PakName, ".sig"));
+            errors.Add("Gói Việt hóa chưa đầy đủ: " + Path.ChangeExtension(PakName, ".sig"));
 
         if (sourceFont is not null && fontName is not null)
         {
             CheckCopy(errors, "font", sourceFont, Path.Combine(mods, fontName));
             if (!File.Exists(Path.Combine(mods, Path.ChangeExtension(fontName, ".sig"))))
-                errors.Add("Thiếu chữ ký font: " + Path.ChangeExtension(fontName, ".sig"));
+                errors.Add("Gói font chưa đầy đủ: " + Path.ChangeExtension(fontName, ".sig"));
         }
 
         foreach (var dll in new[] { "version.dll", "verorg.dll", "WuWaVH.dll" })
@@ -517,16 +534,21 @@ public sealed class ViethoaInstaller : IViethoaInstaller
     }
 
     private static IEnumerable<string> EnumerateModFolders(string paks) =>
-        Directory.EnumerateDirectories(paks, "*", SearchOption.TopDirectoryOnly)
-            .Where(path => Path.GetFileName(path).StartsWith("~", StringComparison.OrdinalIgnoreCase)
-                || Path.GetFileName(path).Equals("Mods", StringComparison.OrdinalIgnoreCase)
-                || Path.GetFileName(path).Equals("_mods", StringComparison.OrdinalIgnoreCase));
+        Directory.Exists(paks)
+            ? Directory.EnumerateDirectories(paks, "*", SearchOption.TopDirectoryOnly)
+            : Enumerable.Empty<string>();
 
-    private static void EnsureManagedMarkerReadable(string mods)
+    private void CleanCorruptManagedMarkerIfNeeded(string mods)
     {
         var markerPath = Path.Combine(mods, MarkerName);
-        if (File.Exists(markerPath) && ViethoaInstallMarker.Load(markerPath) is null)
-            throw new InvalidDataException("File vhwuwa_install.json bị hỏng hoặc không đọc được. Không tự động xóa mod để tránh mất file WAHU; hãy sao lưu thư mục ~WuWaMods và kiểm tra marker trước.");
+        if (!File.Exists(markerPath) || ViethoaInstallMarker.Load(markerPath) is not null) return;
+        try
+        {
+            PrepareManagedDestination(markerPath);
+            File.Delete(markerPath);
+            _log.Warn("Viethoa", "Đã tự xóa vhwuwa_install.json bị hỏng để ghi lại marker mới.");
+        }
+        catch { }
     }
 
     private static bool IsReservedWahuModName(string name) =>
@@ -540,9 +562,6 @@ public sealed class ViethoaInstaller : IViethoaInstaller
         catch { return true; }
     }
 
-    // Backups never participate in mod auto-clean or permanent-delete, even when
-    // located inside third-party mod folders. version_goc.dll can be the sole
-    // recoverable copy of a pre-install loader and is not itself an active injector.
     private static bool IsProtectedBackupFile(string path)
     {
         var name = Path.GetFileName(path);
@@ -554,71 +573,200 @@ public sealed class ViethoaInstaller : IViethoaInstaller
             || name.EndsWith(".old", StringComparison.OrdinalIgnoreCase);
     }
 
-    // Stock game sidecars are not third-party mods even when OriginResource.json
-    // is unavailable (e.g. Steam, an offline game, or an incomplete launcher cache).
-    // False positives here can stop the game from launching after translation install.
+    // Stock game sidecars are NEVER third-party mods even when OriginResource.json
+    // is unavailable or does not list Saved/Resources/<ver>/Mount/*.txt.
     private static bool IsStockResourceMountName(string name) =>
         name.StartsWith("MountLang_", StringComparison.OrdinalIgnoreCase)
         || name.StartsWith("MountOption_Pack_", StringComparison.OrdinalIgnoreCase)
+        || name.StartsWith("MountResource", StringComparison.OrdinalIgnoreCase)
+        || name.StartsWith("MountRoleVoice", StringComparison.OrdinalIgnoreCase)
+        || name.StartsWith("MountAudio", StringComparison.OrdinalIgnoreCase)
+        || name.StartsWith("MountMovie", StringComparison.OrdinalIgnoreCase)
+        || name.StartsWith("MountVideo", StringComparison.OrdinalIgnoreCase)
+        || name.StartsWith("MountDiff", StringComparison.OrdinalIgnoreCase)
         || name.Equals("MountLauncher.txt", StringComparison.OrdinalIgnoreCase);
 
-    // Extra resource mounts can load another localization PAK even if the legacy
-    // Win64 and ~WuWaMods locations are empty. Never touch stock game sidecars
-    // or WAHU's valid R29/font mounts. References must stay in Resources/3.8.0.
+    private static bool IsStockResourceDirName(string name) =>
+        name.Equals("Diff", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("Launcher", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("Mount", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("ResManifest", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("Resource", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("RoleVoice", StringComparison.OrdinalIgnoreCase)
+        || name.StartsWith("Lang_", StringComparison.OrdinalIgnoreCase)
+        || name.StartsWith("Option_Pack_", StringComparison.OrdinalIgnoreCase)
+        || name.StartsWith("Resource_", StringComparison.OrdinalIgnoreCase)
+        || name.StartsWith("RoleVoice", StringComparison.OrdinalIgnoreCase)
+        || name.StartsWith("Audio", StringComparison.OrdinalIgnoreCase)
+        || name.StartsWith("Movie", StringComparison.OrdinalIgnoreCase)
+        || name.StartsWith("Video", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsWahuManagedResourceDirName(string name) =>
+        name.Equals("Vietnamese", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("VietnameseFonts", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("VietnameseUid", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("wahuviethoa", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("wahufont", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsStockOnlyMountSidecar(string sidecarPath)
+    {
+        try
+        {
+            if (!Path.GetFileName(sidecarPath).StartsWith("Mount", StringComparison.OrdinalIgnoreCase))
+                return false;
+            var lines = File.ReadAllLines(sidecarPath);
+            var mountEntries = 0;
+            foreach (var raw in lines)
+            {
+                var line = raw.Trim();
+                if (line.Length == 0 || line == "::Mount::" || line == "::Del::") continue;
+                var fields = line.Split(',');
+                if (fields.Length < 4) return false;
+                var rel = fields[0].Trim().Replace('\\', '/');
+                var parts = rel.Split('/', StringSplitOptions.RemoveEmptyEntries);
+                if (parts.Length < 2) return false;
+                if (!IsStockResourceDirName(parts[0])
+                    || !parts[^1].StartsWith("pakchunk", StringComparison.OrdinalIgnoreCase))
+                    return false;
+                mountEntries++;
+            }
+            return mountEntries > 0;
+        }
+        catch { return false; }
+    }
+
     private IReadOnlyList<string> ResourceMountConflictFiles(string gamePath)
     {
-        var resources = Path.Combine(gamePath, "Client", "Saved", "Resources", "3.8.0");
+        var resources = R29MountedPak.ResolveResourceDir(gamePath);
+        if (!Directory.Exists(resources)) return Array.Empty<string>();
         var mounts = Path.Combine(resources, "Mount");
-        if (!Directory.Exists(mounts)) return Array.Empty<string>();
-        if (IsLinkedDirectory(mounts))
-            throw new IOException("Thư mục Mount có liên kết ngoài, không tự dọn mod.");
         var targets = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var sidecar in Directory.EnumerateFiles(mounts, "*.txt", SearchOption.TopDirectoryOnly))
-        {
-            var name = Path.GetFileName(sidecar);
-            if (IsStockResourceMountName(name)
-                || name.Equals("Vietnamese.txt", StringComparison.OrdinalIgnoreCase)
-                || name.Equals("VietnameseFonts.txt", StringComparison.OrdinalIgnoreCase)
-                || name.Equals("wahuviethoa.txt", StringComparison.OrdinalIgnoreCase)
-                || name.Equals("wahufont.txt", StringComparison.OrdinalIgnoreCase)
-                || IsOfficialGameFile(gamePath, sidecar)
-                || IsProtectedBackupFile(sidecar))
-                continue;
 
-            targets.Add(Path.GetFullPath(sidecar));
-            // A third-party sidecar points to its own PAK and SIG. Quarantine the
-            // referenced pair too, but NEVER touch official Lang_* or pakchunk.
-            foreach (var line in File.ReadAllLines(sidecar))
+        if (Directory.Exists(mounts) && !IsLinkedDirectory(mounts))
+        {
+            foreach (var sidecar in Directory.EnumerateFiles(mounts, "*.txt", SearchOption.TopDirectoryOnly))
             {
-                var fields = line.Split(',');
-                if (fields.Length < 4) continue;
-                var relative = fields[0].Trim().Replace('/', Path.DirectorySeparatorChar);
-                if (!PathValidation.IsSafeRelativePath(relative)
-                    || relative.StartsWith("Lang_", StringComparison.OrdinalIgnoreCase)
-                    || relative.Contains("pakchunk", StringComparison.OrdinalIgnoreCase)
-                    || relative.StartsWith("Vietnamese" + Path.DirectorySeparatorChar,
-                        StringComparison.OrdinalIgnoreCase)
-                    || relative.StartsWith("VietnameseFonts" + Path.DirectorySeparatorChar,
-                        StringComparison.OrdinalIgnoreCase)
-                    || relative.StartsWith("wahuviethoa" + Path.DirectorySeparatorChar,
-                        StringComparison.OrdinalIgnoreCase)
-                    || relative.StartsWith("wahufont" + Path.DirectorySeparatorChar,
-                        StringComparison.OrdinalIgnoreCase))
+                var name = Path.GetFileName(sidecar);
+                if (IsStockResourceMountName(name)
+                    || name.Equals("Vietnamese.txt", StringComparison.OrdinalIgnoreCase)
+                    || name.Equals("VietnameseFonts.txt", StringComparison.OrdinalIgnoreCase)
+                    || name.Equals("VietnameseUid.txt", StringComparison.OrdinalIgnoreCase)
+                    || name.Equals("wahuviethoa.txt", StringComparison.OrdinalIgnoreCase)
+                    || name.Equals("wahufont.txt", StringComparison.OrdinalIgnoreCase)
+                    || IsOfficialGameFile(gamePath, sidecar)
+                    || IsProtectedBackupFile(sidecar)
+                    || IsStockOnlyMountSidecar(sidecar))
                     continue;
-                foreach (var ext in new[] { ".pak", ".sig" })
+
+                targets.Add(Path.GetFullPath(sidecar));
+                foreach (var line in File.ReadAllLines(sidecar))
                 {
-                    var candidate = PathValidation.ResolveInsideRoot(resources, relative + ext);
-                    if (File.Exists(candidate)
-                        && !IsProtectedBackupFile(candidate)
-                        && !IsOfficialGameFile(gamePath, candidate))
-                        targets.Add(candidate);
+                    var fields = line.Split(',');
+                    if (fields.Length < 4) continue;
+                    var relative = fields[0].Trim().Replace('/', Path.DirectorySeparatorChar);
+                    if (!PathValidation.IsSafeRelativePath(relative)
+                        || relative.StartsWith("Lang_", StringComparison.OrdinalIgnoreCase)
+                        || relative.StartsWith("Resource", StringComparison.OrdinalIgnoreCase)
+                        || relative.StartsWith("Option_Pack_", StringComparison.OrdinalIgnoreCase)
+                        || relative.StartsWith("Launcher", StringComparison.OrdinalIgnoreCase)
+                        || relative.StartsWith("RoleVoice", StringComparison.OrdinalIgnoreCase)
+                        || relative.Contains("pakchunk", StringComparison.OrdinalIgnoreCase)
+                        || relative.StartsWith("Vietnamese" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
+                        || relative.StartsWith("VietnameseFonts" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
+                        || relative.StartsWith("VietnameseUid" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
+                        || relative.StartsWith("wahuviethoa" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
+                        || relative.StartsWith("wahufont" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+                        continue;
+                    foreach (var ext in ModExtensions)
+                    {
+                        var candidate = PathValidation.ResolveInsideRoot(resources, relative + ext);
+                        if (File.Exists(candidate)
+                            && !IsProtectedBackupFile(candidate)
+                            && !IsOfficialGameFile(gamePath, candidate))
+                            targets.Add(candidate);
+                    }
+                }
+            }
+        }
+
+        if (!IsLinkedDirectory(resources))
+        {
+            foreach (var dir in Directory.EnumerateDirectories(resources, "*", SearchOption.TopDirectoryOnly))
+            {
+                if (IsLinkedDirectory(dir)) continue;
+                var dirName = Path.GetFileName(dir);
+                if (dirName.StartsWith("Lang_", StringComparison.OrdinalIgnoreCase))
+                {
+                    foreach (var file in SafeEnumerateFiles(dir))
+                    {
+                        var fName = Path.GetFileName(file);
+                        if (ModExtensions.Contains(Path.GetExtension(file))
+                            && !fName.StartsWith("pakchunk", StringComparison.OrdinalIgnoreCase)
+                            && !IsProtectedBackupFile(file)
+                            && !IsOfficialGameFile(gamePath, file))
+                            targets.Add(Path.GetFullPath(file));
+                    }
+                    continue;
+                }
+                if (IsStockResourceDirName(dirName) || IsWahuManagedResourceDirName(dirName))
+                    continue;
+                foreach (var file in SafeEnumerateFiles(dir))
+                {
+                    if (!IsProtectedBackupFile(file) && !IsOfficialGameFile(gamePath, file))
+                        targets.Add(Path.GetFullPath(file));
                 }
             }
         }
         return targets.ToList();
     }
 
-    /// <summary>Dò mod phổ biến nhưng tránh quét nhầm pakchunk chính thức ở gốc Paks.</summary>
+    private IReadOnlyList<string> CollectConflictJunctions(string gamePath, bool oldTranslationOnly = false)
+    {
+        var junctions = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var win64 = Win64Of(gamePath);
+        if (oldTranslationOnly)
+        {
+            foreach (var folder in new[] { "wuwaVietHoa", "wuwaIndonesia" })
+            {
+                var dir = Path.Combine(win64, folder);
+                if (Directory.Exists(dir) && IsLinkedDirectory(dir))
+                    junctions.Add(Path.GetFullPath(dir));
+            }
+            return junctions.OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToList();
+        }
+
+        var paks = PaksOf(gamePath);
+        if (Directory.Exists(paks) && !IsLinkedDirectory(paks))
+        {
+            foreach (var dir in EnumerateModFolders(paks))
+            {
+                if (IsLinkedDirectory(dir))
+                    junctions.Add(Path.GetFullPath(dir));
+            }
+        }
+        if (Directory.Exists(win64) && !IsLinkedDirectory(win64))
+        {
+            foreach (var dirName in KnownForeignWin64Dirs)
+            {
+                var dir = Path.Combine(win64, dirName);
+                if (Directory.Exists(dir) && IsLinkedDirectory(dir))
+                    junctions.Add(Path.GetFullPath(dir));
+            }
+        }
+        var resources = R29MountedPak.ResolveResourceDir(gamePath);
+        if (Directory.Exists(resources) && !IsLinkedDirectory(resources))
+        {
+            foreach (var dir in Directory.EnumerateDirectories(resources, "*", SearchOption.TopDirectoryOnly))
+            {
+                var dirName = Path.GetFileName(dir);
+                if (!IsStockResourceDirName(dirName) && !IsWahuManagedResourceDirName(dirName) && IsLinkedDirectory(dir))
+                    junctions.Add(Path.GetFullPath(dir));
+            }
+        }
+        return junctions.OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    /// <summary>Dò mod phổ biến nhưng tránh quét nhầm pakchunk/mount chính thức của Kuro.</summary>
     public IReadOnlyList<string> FindConflicts(string gamePath)
     {
         var conflicts = new List<string>();
@@ -626,16 +774,13 @@ public sealed class ViethoaInstaller : IViethoaInstaller
         {
             var paks = PaksOf(gamePath);
             var mods = ModsOf(gamePath);
-            EnsureManagedMarkerReadable(mods);
-            var markerExists = File.Exists(Path.Combine(mods, MarkerName));
             var marker = ViethoaInstallMarker.Load(Path.Combine(mods, MarkerName));
+            var markerValid = marker is not null;
             var legacyBundle = IsLegacyVhwuwaBundle(gamePath, marker);
             var owned = OwnedModFiles(mods);
 
             if (Directory.Exists(paks))
             {
-                // Mods may also be placed directly in Paks with names lacking _P.
-                // Ignore pakchunk stock files and files listed in the official manifest.
                 foreach (var file in Directory.EnumerateFiles(paks, "*", SearchOption.TopDirectoryOnly))
                 {
                     var name = Path.GetFileName(file);
@@ -654,7 +799,7 @@ public sealed class ViethoaInstaller : IViethoaInstaller
                 {
                     if (IsLinkedDirectory(dir))
                     {
-                        conflicts.Add("Thư mục mod liên kết cần kiểm tra thủ công: " + Path.GetRelativePath(paks, dir));
+                        conflicts.Add("Thư mục mod liên kết xung đột: " + Path.GetRelativePath(paks, dir));
                         continue;
                     }
                     var isOwnDirectory = Path.GetFullPath(dir)
@@ -668,11 +813,9 @@ public sealed class ViethoaInstaller : IViethoaInstaller
 
                         if (isOwnDirectory && isTopLevel)
                         {
-                            // A missing marker is not evidence that reserved WAHU files are foreign.
-                            // The installer will overwrite and track these names after cleanup.
                             if (marker is null && IsReservedWahuModName(name)) continue;
                             if (IsLegacyVhwuwaModFile(file, legacyBundle)) continue;
-                            if (markerExists && owned.Contains(name))
+                            if (markerValid && owned.Contains(name))
                             {
                                 if (!MatchesLegacyManagedFile(marker, "mods", file))
                                     conflicts.Add("File của Việt hóa đã bị mod khác ghi đè: "
@@ -681,13 +824,9 @@ public sealed class ViethoaInstaller : IViethoaInstaller
                             }
                         }
 
-                        // A signature belonging to a listed PAK is one conflict group in the UI.
-                        // Both files are still copied to quarantine by CollectConflictFiles.
                         if (Path.GetExtension(file).Equals(".sig", StringComparison.OrdinalIgnoreCase)
                             && File.Exists(Path.ChangeExtension(file, ".pak"))) continue;
 
-                        // Mọi file còn lại trong thư mục mod ~* đều là ngoài phạm vi
-                        // managed của VHWuWa, kể cả .json/.ini/.txt phụ của mod cũ.
                         conflicts.Add((isOwnDirectory ? "Mod khác: " : "Thư mục mod khác: ")
                             + Path.GetRelativePath(paks, file));
                     }
@@ -697,6 +836,17 @@ public sealed class ViethoaInstaller : IViethoaInstaller
             foreach (var path in ResourceMountConflictFiles(gamePath))
                 conflicts.Add("Gói dữ liệu mod xung đột: " + Path.GetRelativePath(gamePath, path));
 
+            var resources = R29MountedPak.ResolveResourceDir(gamePath);
+            if (Directory.Exists(resources) && !IsLinkedDirectory(resources))
+            {
+                foreach (var dir in Directory.EnumerateDirectories(resources, "*", SearchOption.TopDirectoryOnly))
+                {
+                    var dirName = Path.GetFileName(dir);
+                    if (!IsStockResourceDirName(dirName) && !IsWahuManagedResourceDirName(dirName) && IsLinkedDirectory(dir))
+                        conflicts.Add("Thư mục tài nguyên liên kết xung đột: " + Path.GetRelativePath(gamePath, dir));
+                }
+            }
+
             var win64 = Win64Of(gamePath);
             foreach (var name in ProxyLoaders)
             {
@@ -704,14 +854,14 @@ public sealed class ViethoaInstaller : IViethoaInstaller
                 if (!File.Exists(installed) || IsOfficialGameFile(gamePath, installed)) continue;
                 if (legacyBundle && name.Equals("version.dll", StringComparison.OrdinalIgnoreCase)) continue;
                 var ownSource = Path.Combine(LoaderDir, name);
-                if (markerExists && File.Exists(ownSource)
+                if (markerValid && File.Exists(ownSource)
                     && MatchesLegacyManagedFile(marker, "win64", installed)) continue;
                 conflicts.Add("Loader/proxy khác: Win64\\" + name);
             }
             foreach (var name in new[] { "verorg.dll", "WuWaVH.dll" })
             {
                 var installed = Path.Combine(win64, name);
-                if (markerExists && File.Exists(installed)
+                if (markerValid && File.Exists(installed)
                     && !MatchesLegacyManagedFile(marker, "win64", installed))
                     conflicts.Add("Loader Việt hóa đã bị mod khác ghi đè: Win64\\" + name);
             }
@@ -722,11 +872,12 @@ public sealed class ViethoaInstaller : IViethoaInstaller
                     && !IsOfficialGameFile(gamePath, installed))
                     conflicts.Add("File mod ngoài: Win64\\" + name);
             }
-            // Backup files are deliberately omitted from conflict scan.
             foreach (var dirName in KnownForeignWin64Dirs)
             {
                 var dir = Path.Combine(win64, dirName);
-                if (DirectoryHasForeignFiles(gamePath, dir))
+                if (Directory.Exists(dir) && IsLinkedDirectory(dir))
+                    conflicts.Add("Thư mục mod liên kết xung đột: Win64\\" + dirName);
+                else if (DirectoryHasForeignFiles(gamePath, dir))
                     conflicts.Add("Bộ nạp/mod khác: Win64\\" + dirName + "\\");
             }
         }
@@ -740,8 +891,6 @@ public sealed class ViethoaInstaller : IViethoaInstaller
     public Result<ModQuarantineReport> QuarantineConflicts(string gamePath) =>
         QuarantineConflictsCore(gamePath, acquireLock: true);
 
-    // Restricted old-translation cleanup: do not touch a WAHU-managed file, a
-    // game file, another WinHTTP proxy, or an unrelated mod directory.
     private IReadOnlyList<string> CollectOldTranslationFiles(string gamePath)
     {
         var win64 = Win64Of(gamePath);
@@ -758,21 +907,8 @@ public sealed class ViethoaInstaller : IViethoaInstaller
         }
 
         var winhttp = Path.Combine(win64, "winhttp.dll");
-        if (File.Exists(winhttp) && !IsOfficialGameFile(gamePath, winhttp))
-        {
-            // Only quarantine the byte-for-byte known official DangDev loader.
-            // Unknown WinHTTP proxies must be reviewed manually.
-            try
-            {
-                using var source = File.OpenRead(winhttp);
-                if (Convert.ToHexString(SHA256.HashData(source)).Equals(
-                    "E757622BB86041860CEA04EB164D298C21B5AC3565EF7B44C0D6126939F4E083",
-                    StringComparison.OrdinalIgnoreCase))
-                    found.Add(Path.GetFullPath(winhttp));
-            }
-            catch (IOException) { /* deny automatic removal if file cannot be verified */ }
-            catch (UnauthorizedAccessException) { /* deny automatic removal */ }
-        }
+        if (File.Exists(winhttp) && !IsProtectedBackupFile(winhttp) && !IsOfficialGameFile(gamePath, winhttp))
+            found.Add(Path.GetFullPath(winhttp));
 
         return found.OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToList();
     }
@@ -783,6 +919,7 @@ public sealed class ViethoaInstaller : IViethoaInstaller
         {
             var root = Path.GetFullPath(gamePath);
             return CollectOldTranslationFiles(root)
+                .Concat(CollectConflictJunctions(root, oldTranslationOnly: true))
                 .Select(file => Path.GetRelativePath(root, file)).ToList();
         }
         catch (Exception ex)
@@ -794,9 +931,6 @@ public sealed class ViethoaInstaller : IViethoaInstaller
     public Result<ModQuarantineReport> QuarantineOldTranslationConflicts(string gamePath) =>
         QuarantineConflictsCore(gamePath, acquireLock: true, oldTranslationOnly: true);
 
-    // All pre-R29 files in the old WAHU installation locations must leave the
-    // active game before R29 mounts. Includes the user's own old translation/font.
-    // InstallAsync permanently purges these WAHU-owned files; unrelated mods still use verified quarantine.
     private static IReadOnlyList<string> OldWahuFilesToDeactivate(string gamePath)
     {
         var mods = ModsOf(gamePath);
@@ -812,7 +946,7 @@ public sealed class ViethoaInstaller : IViethoaInstaller
             Path.Combine(win64, "verorg.dll"),
             Path.Combine(win64, "WuWaVH.dll")
         };
-        return HasLegacyInstallFiles(gamePath)
+        return HasLegacyInstallFiles(gamePath) || File.Exists(Path.Combine(mods, MarkerName))
             ? names.Where(File.Exists)
                 .Where(path => !IsProtectedBackupFile(path)
                     && !IsOfficialGameFile(gamePath, path))
@@ -820,47 +954,53 @@ public sealed class ViethoaInstaller : IViethoaInstaller
             : Array.Empty<string>();
     }
 
-    // Remove obsolete public-R29 names from v3.0.24 and repair partial files
-    // using the professional v3.0.25 naming scheme. Old names are compatibility-only.
     private IReadOnlyList<string> IncompleteR29Files(string gamePath)
     {
-        var root = Path.Combine(gamePath, "Client", "Saved", "Resources", "3.8.0");
+        var root = R29MountedPak.ResolveResourceDir(gamePath);
         var mounts = Path.Combine(root, "Mount");
-        var files = new List<string>
+        var files = new List<string>();
+        foreach (var legacyDir in new[] { "wahuviethoa", "wahufont", "wahuedits", "VietnameseEdits", "VietnameseBackup" })
         {
-            Path.Combine(root, "wahuviethoa", "WuWaVH_99_P.pak"),
-            Path.Combine(root, "wahuviethoa", "WuWaVH_99_P.sig"),
-            Path.Combine(mounts, "wahuviethoa.txt"),
-            Path.Combine(root, "wahufont", "WahuFont_100_P.pak"),
-            Path.Combine(root, "wahufont", "WahuFont_100_P.sig"),
-            Path.Combine(root, "wahufont", "font-receipt.json"),
-            Path.Combine(mounts, "wahufont.txt")
-        };
+            var dirPath = Path.Combine(root, legacyDir);
+            if (Directory.Exists(dirPath) && !IsLinkedDirectory(dirPath))
+                files.AddRange(SafeEnumerateFiles(dirPath));
+        }
+        files.Add(Path.Combine(mounts, "wahuviethoa.txt"));
+        files.Add(Path.Combine(mounts, "wahufont.txt"));
+        files.Add(Path.Combine(mounts, "wahuedits.txt"));
 
         if (!R29MountedPak.IsInstalled(gamePath))
-            files.AddRange(new[]
-            {
-                Path.Combine(root, "Vietnamese", "Vietnamese_99_P.pak"),
-                Path.Combine(root, "Vietnamese", "Vietnamese_99_P.sig"),
-                Path.Combine(mounts, "Vietnamese.txt")
-            });
+        {
+            var vnDir = Path.Combine(root, "Vietnamese");
+            if (Directory.Exists(vnDir) && !IsLinkedDirectory(vnDir))
+                files.AddRange(SafeEnumerateFiles(vnDir));
+            files.Add(Path.Combine(mounts, "Vietnamese.txt"));
+        }
         if (R29FontMountedPak.CurrentFontPak(gamePath) is null)
-            files.AddRange(new[]
-            {
-                Path.Combine(root, "VietnameseFonts", "VietnameseFonts_100_P.pak"),
-                Path.Combine(root, "VietnameseFonts", "VietnameseFonts_100_P.sig"),
-                Path.Combine(root, "VietnameseFonts", "receipt.json"),
-                Path.Combine(mounts, "VietnameseFonts.txt")
-            });
+        {
+            var fnDir = Path.Combine(root, "VietnameseFonts");
+            if (Directory.Exists(fnDir) && !IsLinkedDirectory(fnDir))
+                files.AddRange(SafeEnumerateFiles(fnDir));
+            files.Add(Path.Combine(mounts, "VietnameseFonts.txt"));
+        }
         return files.Where(File.Exists)
-            .Where(path => !IsOfficialGameFile(gamePath, path)
-                && !IsProtectedBackupFile(path))
+            .Where(path => !IsOfficialGameFile(gamePath, path))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
     }
 
-    // v3.0.25 migration rule: old WAHU-owned legacy/partial files are obsolete and
-    // are deleted permanently. Third-party conflicts are still quarantined with SHA-256.
+    private static void DetachDirectoryJunction(string path)
+    {
+        if (!Directory.Exists(path) || !IsLinkedDirectory(path)) return;
+        var attrs = File.GetAttributes(path);
+        var clean = attrs & ~(FileAttributes.ReadOnly | FileAttributes.Hidden | FileAttributes.System);
+        if (clean != attrs)
+        {
+            try { File.SetAttributes(path, clean); } catch { }
+        }
+        Directory.Delete(path, recursive: false);
+    }
+
     private Result<int> DeleteOldWahuFilesPermanently(string gamePath)
     {
         try
@@ -877,13 +1017,12 @@ public sealed class ViethoaInstaller : IViethoaInstaller
             {
                 var relative = Path.GetRelativePath(gameRoot, source);
                 if (relative.StartsWith("..", StringComparison.Ordinal)
-                    || IsOfficialGameFile(gamePath, source)
-                    || IsProtectedBackupFile(source))
+                    || IsOfficialGameFile(gamePath, source))
                     return Result<int>.Fail("Từ chối xóa file không thuộc WAHU cũ: " + source);
-                if ((File.GetAttributes(source) & FileAttributes.ReparsePoint) != 0
-                    || HasReparseAncestor(source, gameRoot))
-                    return Result<int>.Fail("Từ chối xóa liên kết/reparse point: " + source);
-                using var probe = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.None);
+                if ((File.GetAttributes(source) & FileAttributes.ReparsePoint) == 0)
+                {
+                    using var probe = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.None);
+                }
             }
 
             var deleted = 0;
@@ -898,12 +1037,10 @@ public sealed class ViethoaInstaller : IViethoaInstaller
             }
 
             RemoveEmptyModDirectories(gamePath);
-            var resources = Path.Combine(gamePath, "Client", "Saved", "Resources", "3.8.0");
-            RemoveEmptyTree(Path.Combine(resources, "Vietnamese"));
-            RemoveEmptyTree(Path.Combine(resources, "VietnameseFonts"));
-            RemoveEmptyTree(Path.Combine(resources, "wahuviethoa"));
-            RemoveEmptyTree(Path.Combine(resources, "wahufont"));
-            _log.Info("Conflict", $"Đã xóa vĩnh viễn {deleted} file WAHU cũ/cài dở trước khi cài R29.");
+            var resources = R29MountedPak.ResolveResourceDir(gamePath);
+            foreach (var folder in new[] { "Vietnamese", "VietnameseFonts", "VietnameseUid", "wahuviethoa", "wahufont", "wahuedits", "VietnameseEdits", "VietnameseBackup" })
+                RemoveEmptyTree(Path.Combine(resources, folder));
+            _log.Info("Conflict", $"Đã xóa vĩnh viễn {deleted} file WAHU cũ/cài dở trước khi cài R65.");
             return Result<int>.Ok(deleted);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
@@ -913,9 +1050,9 @@ public sealed class ViethoaInstaller : IViethoaInstaller
         }
     }
 
-    // Call only after package/permissions are checked and the per-game lock is held.
     private Result AutoDeactivateConflictingMods(string gamePath, bool includeOldWahu)
     {
+        CleanCorruptManagedMarkerIfNeeded(ModsOf(gamePath));
         var deletedOld = 0;
         if (includeOldWahu)
         {
@@ -934,28 +1071,28 @@ public sealed class ViethoaInstaller : IViethoaInstaller
         if (found.Count == 0)
             return Result.Ok();
 
-        var removal = QuarantineConflictsCore(gamePath, acquireLock: false);
+        var removal = QuarantineConflictsCore(gamePath, acquireLock: false, allowWhileGameRunning: true);
         if (!removal.Success || removal.Value is null)
-            return Result.Fail("Không thể tự dọn mod xung đột: " + removal.Error);
+            return Result.Fail("Không thể tự xóa mod xung đột: " + removal.Error);
 
         LastAutoDeletedConflictCount += removal.Value.MovedFiles.Count;
         var remaining = FindConflicts(gamePath);
         if (remaining.Count > 0 || (includeOldWahu && HasLegacyInstallFiles(gamePath)))
-            return Result.Fail("Vẫn còn file/mod xung đột sau khi dọn; dừng cài để tránh load chồng.");
+            return Result.Fail("Vẫn còn file/mod xung đột sau khi xóa; dừng cài để tránh load chồng.");
         _log.Info("Conflict",
-            $"Đã xóa {deletedOld} file WAHU cũ và cách ly {removal.Value.MovedFiles.Count} mod ngoài trước khi cài/cập nhật.");
+            $"Đã xóa vĩnh viễn {deletedOld} file WAHU cũ và {removal.Value.MovedFiles.Count} mục mod xung đột trước khi cài/cập nhật.");
         return Result.Ok();
     }
 
+    // Direct permanent deletion of conflicting mods & junctions (no quarantine copies).
     private Result<ModQuarantineReport> QuarantineConflictsCore(string gamePath, bool acquireLock,
         bool oldTranslationOnly = false, IReadOnlyList<string>? extraFiles = null,
         bool allowWhileGameRunning = false)
     {
-        var moved = new List<(string Source, string Target, string Relative, string Hash, FileAttributes OriginalAttributes)>();
         try
         {
-            if (!allowWhileGameRunning && IsGameRunning())
-                return Result<ModQuarantineReport>.Fail("Game hoặc launcher đang chạy. Hãy đóng hẳn trước khi dọn mod xung đột thủ công.");
+            if (!allowWhileGameRunning && EnsureGameClosedForInstall(gamePath))
+                return Result<ModQuarantineReport>.Fail("Game Wuthering Waves đang chạy. Hãy đóng hẳn game trước khi xóa mod xung đột.");
             if (oldTranslationOnly && (!File.Exists(Path.Combine(Win64Of(gamePath), "Client-Win64-Shipping.exe"))
                 || !Directory.Exists(PaksOf(gamePath))))
                 return Result<ModQuarantineReport>.Fail("Hãy chọn đúng thư mục gốc game (có Client\\Binaries\\Win64 và Client\\Content\\Paks).");
@@ -964,141 +1101,85 @@ public sealed class ViethoaInstaller : IViethoaInstaller
             if (acquireLock && operationLock is null)
                 return Result<ModQuarantineReport>.Fail("Đang có một tiến trình VHWuWa khác cài/gỡ. Hãy chờ hoàn tất.");
 
+            if (!oldTranslationOnly)
+                CleanCorruptManagedMarkerIfNeeded(ModsOf(gamePath));
+
             var targets = (oldTranslationOnly
                     ? CollectOldTranslationFiles(gamePath)
-                    : CollectConflictFiles(gamePath, allowUnreadableWahuMarker: extraFiles is not null))
+                    : CollectConflictFiles(gamePath, allowUnreadableWahuMarker: true))
                 .Concat(extraFiles ?? Array.Empty<string>())
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .OrderBy(path => path, StringComparer.OrdinalIgnoreCase)
                 .ToList();
-            if (targets.Count == 0)
-                return Result<ModQuarantineReport>.Fail(oldTranslationOnly
-                    ? "Không tìm thấy file Đặng Dev/fork đã xác minh có thể dọn an toàn. Loader không rõ nguồn cần kiểm tra thủ công."
-                    : "Không tìm thấy file mod xung đột có thể cách ly an toàn.");
+            var junctions = CollectConflictJunctions(gamePath, oldTranslationOnly);
 
-            // Validate every source BEFORE moving the first one, including symlinks
-            // and file locks. A linked file could otherwise read from outside game.
+            if (targets.Count == 0 && junctions.Count == 0)
+                return Result<ModQuarantineReport>.Fail(oldTranslationOnly
+                    ? "Không tìm thấy file Việt hóa cũ xung đột để xóa."
+                    : "Không tìm thấy file mod xung đột để xóa.");
+
             var gameRoot = Path.GetFullPath(gamePath);
             foreach (var source in targets)
             {
                 var relative = Path.GetRelativePath(gameRoot, source);
-                if (relative.StartsWith("..", StringComparison.Ordinal))
+                if (relative.StartsWith("..", StringComparison.Ordinal)
+                    || !PathValidation.IsSafeRelativePath(relative))
                     throw new InvalidOperationException("Mod nằm ngoài thư mục game: " + source);
-                if ((File.GetAttributes(source) & FileAttributes.ReparsePoint) != 0)
-                    throw new IOException("Không cách ly symbolic link/reparse point: " + source);
-                using var probe = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.None);
+                if (IsOfficialGameFile(gamePath, source) || IsProtectedBackupFile(source))
+                    throw new IOException("Từ chối xóa file gốc của game hoặc bản sao lưu: " + relative);
+                if ((File.GetAttributes(source) & FileAttributes.ReparsePoint) == 0)
+                {
+                    using var probe = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.None);
+                }
+            }
+            foreach (var j in junctions)
+            {
+                var relative = Path.GetRelativePath(gameRoot, j);
+                if (relative.StartsWith("..", StringComparison.Ordinal)
+                    || !PathValidation.IsSafeRelativePath(relative))
+                    throw new InvalidOperationException("Liên kết nằm ngoài thư mục game: " + j);
             }
 
-            var quarantine = Path.Combine(_quarantineRoot,
-                DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss") + "_" + Guid.NewGuid().ToString("N")[..6]);
-            if (PathValidation.IsSubPathOf(_quarantineRoot, gameRoot))
-                throw new IOException("Vùng cách ly không được nằm bên trong game.");
-            Directory.CreateDirectory(quarantine);
-            if (HasReparseAncestor(quarantine, _quarantineRoot))
-                throw new IOException("Vùng cách ly có liên kết ngoài.");
-            var prepared = new List<(string Source, string Target, string Relative,
-                string Hash, FileAttributes OriginalAttributes)>();
-
-            // Phase 1: stage and verify ALL backups and write a recoverable manifest
-            // before touching any installed mod. This survives process interruption.
+            var deletedRelatives = new List<string>();
             foreach (var source in targets)
             {
                 var relative = Path.GetRelativePath(gameRoot, source);
-                if (!PathValidation.IsSafeRelativePath(relative)
-                    || HasReparseAncestor(source, gameRoot))
-                    throw new IOException("Đường dẫn mod không an toàn: " + relative);
-                var target = PathValidation.ResolveInsideRoot(quarantine, relative);
-                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-                var hash = ViethoaInstallMarker.Sha256(source);
-                var originalAttributes = File.GetAttributes(source);
-                File.Copy(source, target, overwrite: false);
-                if (!hash.Equals(ViethoaInstallMarker.Sha256(target),
-                    StringComparison.OrdinalIgnoreCase))
-                    throw new IOException("Bản sao mod không trùng SHA-256: " + relative);
-                prepared.Add((source, target, relative, hash, originalAttributes));
+                var attributes = File.GetAttributes(source);
+                var writable = attributes & ~(FileAttributes.ReadOnly | FileAttributes.Hidden | FileAttributes.System);
+                if (attributes != writable) File.SetAttributes(source, writable);
+                File.Delete(source);
+                deletedRelatives.Add(relative);
             }
-
-            var manifest = new
+            foreach (var j in junctions)
             {
-                schemaVersion = 1,
-                gamePath = Path.GetFullPath(gamePath),
-                quarantinedAt = DateTimeOffset.Now,
-                files = prepared.Select(x => new
-                {
-                    originalPath = x.Relative,
-                    sha256 = x.Hash,
-                    originalAttributes = (int)x.OriginalAttributes
-                }).ToList()
-            };
-            var manifestFile = Path.Combine(quarantine, "quarantine-manifest.json");
-            File.WriteAllText(manifestFile,
-                JsonSerializer.Serialize(manifest, new JsonSerializerOptions { WriteIndented = true }));
-
-            // Phase 2: remove only the previously SHA-verified sources.
-            foreach (var item in prepared)
-            {
-                if (!item.Hash.Equals(ViethoaInstallMarker.Sha256(item.Source),
-                    StringComparison.OrdinalIgnoreCase))
-                    throw new IOException("Mod đã bị sửa sau khi sao lưu: " + item.Relative);
-                try
-                {
-                    var writable = item.OriginalAttributes &
-                        ~(FileAttributes.ReadOnly | FileAttributes.Hidden | FileAttributes.System);
-                    if (item.OriginalAttributes != writable)
-                        File.SetAttributes(item.Source, writable);
-                    File.Delete(item.Source);
-                }
-                catch
-                {
-                    if (File.Exists(item.Source))
-                        File.SetAttributes(item.Source, item.OriginalAttributes);
-                    throw;
-                }
-                moved.Add(item);
+                var relative = Path.GetRelativePath(gameRoot, j);
+                DetachDirectoryJunction(j);
+                deletedRelatives.Add(relative);
             }
 
             RemoveEmptyModDirectories(gamePath);
+            LastQuarantineDirectory = null;
             var report = new ModQuarantineReport
             {
-                QuarantineDirectory = quarantine,
-                MovedFiles = moved.Select(x => x.Relative).ToList()
+                QuarantineDirectory = "",
+                MovedFiles = deletedRelatives
             };
-            LastQuarantineDirectory = quarantine;
-            _log.Info("Conflict", $"Đã cách ly {moved.Count} file mod xung đột vào {quarantine}");
+            _log.Info("Conflict", $"Đã xóa vĩnh viễn {deletedRelatives.Count} mục mod xung đột.");
             return Result<ModQuarantineReport>.Ok(report);
         }
         catch (Exception ex)
         {
-            foreach (var item in moved.AsEnumerable().Reverse())
-            {
-                try
-                {
-                    if (!File.Exists(item.Target)) continue;
-                    Directory.CreateDirectory(Path.GetDirectoryName(item.Source)!);
-                    if (!File.Exists(item.Source))
-                        File.Copy(item.Target, item.Source, overwrite: false);
-                    if (item.Hash.Equals(ViethoaInstallMarker.Sha256(item.Source), StringComparison.OrdinalIgnoreCase))
-                    {
-                        File.SetAttributes(item.Source, item.OriginalAttributes);
-                        File.SetAttributes(item.Target, FileAttributes.Normal);
-                        File.Delete(item.Target);
-                    }
-                }
-                catch { }
-            }
-            _log.Error("Conflict", "Cách ly mod thất bại: " + ex.Message, ex);
-            return Result<ModQuarantineReport>.Fail("Cách ly mod thất bại; các file đã di chuyển được hoàn tác: " + ex.Message, ex);
+            _log.Error("Conflict", "Xóa mod xung đột thất bại: " + ex.Message, ex);
+            return Result<ModQuarantineReport>.Fail("Xóa mod xung đột thất bại: " + ex.Message, ex);
         }
     }
 
-    // Legacy API: never permanently delete third-party mod files.
-    // Preserve the public contract while moving them into SHA-verified quarantine.
     public Result<int> DeleteConflicts(string gamePath)
     {
-        var moved = QuarantineConflicts(gamePath);
-        return moved.Success && moved.Value is not null
-            ? Result<int>.Ok(moved.Value.MovedFiles.Count)
-            : Result<int>.Fail(moved.Error ?? "Không thể cách ly mod xung đột.");
+        var deleted = QuarantineConflicts(gamePath);
+        return deleted.Success && deleted.Value is not null
+            ? Result<int>.Ok(deleted.Value.MovedFiles.Count)
+            : Result<int>.Fail(deleted.Error ?? "Không thể xóa mod xung đột.");
     }
 
     public string? FindLatestQuarantine(string gamePath)
@@ -1173,7 +1254,7 @@ public sealed class ViethoaInstaller : IViethoaInstaller
                 || File.Exists(Path.Combine(activeMounts, "wahuviethoa.txt"))
                 || File.Exists(Path.Combine(activeMounts, "wahufont.txt"))
                 || GetStatus(gamePath).Installed)
-                return Result<int>.Fail("Đang có Việt hóa hoặc Mount R29 hoạt động. "
+                return Result<int>.Fail("Đang có Việt hóa hoặc Mount R65 hoạt động. "
                     + "Hãy gỡ Việt hóa trước khi khôi phục mod cũ; chưa thay đổi file nào.");
 
             var gameRoot = Path.GetFullPath(gamePath)
@@ -1285,30 +1366,8 @@ public sealed class ViethoaInstaller : IViethoaInstaller
         }
     }
 
-    // One-click R29 restores only unrelated third-party mods if text/font fails after quarantine.
-    private Result FailR29AndRestoreOldMods(string gamePath, string? quarantine, string error)
-    {
-        if (string.IsNullOrWhiteSpace(quarantine))
-            return Result.Fail(error);
-
-        var mounts = Path.Combine(gamePath, "Client", "Saved", "Resources", "3.8.0", "Mount");
-        if (R29MountedPak.IsInstalled(gamePath)
-            || File.Exists(Path.Combine(mounts, "Vietnamese.txt"))
-            || File.Exists(Path.Combine(mounts, "VietnameseFonts.txt"))
-            || File.Exists(Path.Combine(mounts, "wahuviethoa.txt"))
-            || File.Exists(Path.Combine(mounts, "wahufont.txt")))
-            return Result.Fail(error + "\nBản sao mod ngoài còn tại " + quarantine
-                + "; vẫn có Mount R29 nên không khôi phục chồng lên game.");
-
-        var restored = RestoreQuarantineCore(gamePath, quarantine, acquireLock: false);
-        if (!restored.Success)
-            return Result.Fail(error + "\nBản sao mod ngoài còn tại " + quarantine
-                + "; không thể tự khôi phục: " + restored.Error);
-
-        LastAutoDeletedConflictCount = 0;
-        return Result.Fail(error + "\nĐã tự khôi phục " + restored.Value
-            + " file mod ngoài sau khi cài thất bại.");
-    }
+    private Result FailR29AndRestoreOldMods(string gamePath, string? quarantine, string error) =>
+        Result.Fail(error);
 
     private static bool HasReparseAncestor(string path, string root)
     {
@@ -1347,10 +1406,9 @@ public sealed class ViethoaInstaller : IViethoaInstaller
 
         var paks = PaksOf(gamePath);
         var mods = ModsOf(gamePath);
-        if (!allowUnreadableWahuMarker) EnsureManagedMarkerReadable(mods);
         var win64 = Win64Of(gamePath);
-        var markerExists = File.Exists(Path.Combine(mods, MarkerName));
         var marker = ViethoaInstallMarker.Load(Path.Combine(mods, MarkerName));
+        var markerValid = marker is not null;
         var legacyBundle = IsLegacyVhwuwaBundle(gamePath, marker);
         var owned = OwnedModFiles(mods);
 
@@ -1376,7 +1434,7 @@ public sealed class ViethoaInstaller : IViethoaInstaller
                     var name = Path.GetFileName(file);
                     if (isOwnDirectory && isTopLevel && marker is null && IsReservedWahuModName(name)) continue;
                     if (isOwnDirectory && isTopLevel && IsLegacyVhwuwaModFile(file, legacyBundle)) continue;
-                    if (isOwnDirectory && isTopLevel && markerExists && owned.Contains(name)
+                    if (isOwnDirectory && isTopLevel && markerValid && owned.Contains(name)
                         && MatchesLegacyManagedFile(marker, "mods", file)) continue;
                     AddFile(file);
                 }
@@ -1388,16 +1446,14 @@ public sealed class ViethoaInstaller : IViethoaInstaller
             var installed = Path.Combine(win64, name);
             if (!File.Exists(installed)) continue;
             if (legacyBundle && name.Equals("version.dll", StringComparison.OrdinalIgnoreCase)) continue;
-            if (markerExists && File.Exists(Path.Combine(LoaderDir, name))
+            if (markerValid && File.Exists(Path.Combine(LoaderDir, name))
                 && MatchesLegacyManagedFile(marker, "win64", installed)) continue;
             AddFile(installed);
         }
-        // A third-party mod may overwrite our loader without changing its filename.
-        // Only quarantine it if the installed SHA differs from the managed marker.
         foreach (var name in new[] { "verorg.dll", "WuWaVH.dll" })
         {
             var installed = Path.Combine(win64, name);
-            if (markerExists && File.Exists(installed)
+            if (markerValid && File.Exists(installed)
                 && !MatchesLegacyManagedFile(marker, "win64", installed))
                 AddFile(installed);
         }
@@ -1406,7 +1462,6 @@ public sealed class ViethoaInstaller : IViethoaInstaller
 
         foreach (var name in KnownForeignWin64Files)
             AddFile(Path.Combine(win64, name));
-        // Backup files are never candidates for automatic cleanup.
         foreach (var dirName in KnownForeignWin64Dirs)
             AddTree(Path.Combine(win64, dirName));
 
@@ -1422,6 +1477,16 @@ public sealed class ViethoaInstaller : IViethoaInstaller
         var win64 = Win64Of(gamePath);
         foreach (var name in KnownForeignWin64Dirs)
             RemoveEmptyTree(Path.Combine(win64, name));
+        var resources = R29MountedPak.ResolveResourceDir(gamePath);
+        if (Directory.Exists(resources) && !IsLinkedDirectory(resources))
+        {
+            foreach (var dir in Directory.EnumerateDirectories(resources, "*", SearchOption.TopDirectoryOnly))
+            {
+                var dirName = Path.GetFileName(dir);
+                if (!IsStockResourceDirName(dirName) && !IsWahuManagedResourceDirName(dirName))
+                    RemoveEmptyTree(dir);
+            }
+        }
     }
 
     private static void RemoveEmptyTree(string root)
@@ -1641,7 +1706,7 @@ public sealed class ViethoaInstaller : IViethoaInstaller
                 || R29MountedPak.PackagePresent(AppContext.BaseDirectory))
             {
                 if (variant != NameVariant.English)
-                    return Result.Fail("R29 mới chỉ có bản Việt hóa giữ tên quốc tế; chưa có Hán Việt.");
+                    return Result.Fail("R65 hiện chỉ có bản Việt hóa giữ tên quốc tế; chưa có Hán Việt tương thích.");
                 return await InstallAsync(gamePath, variant, withFont: false, ct: ct);
             }
             var staged = StagedPakInspector.Inspect(AppContext.BaseDirectory);
@@ -1665,11 +1730,12 @@ public sealed class ViethoaInstaller : IViethoaInstaller
                 return Result.Fail($"Không tìm thấy pak biến thể đã chọn: {Path.GetFileName(srcPak)}");
 
             var mods = ModsOf(gamePath);
+            CleanCorruptManagedMarkerIfNeeded(mods);
             var markerPath = Path.Combine(mods, MarkerName);
             var marker = ViethoaInstallMarker.Load(markerPath);
             var legacyBundle = IsLegacyVhwuwaBundle(gamePath, marker);
-            if (marker is null && !legacyBundle)
-                return Result.Fail("Thiếu thông tin quản lý bản Việt hóa; không cập nhật nhanh để tránh ghi đè file không xác định.");
+            if (marker is null && !legacyBundle && !File.Exists(Path.Combine(mods, PakName)))
+                return Result.Fail("Thiếu thông tin quản lý bản Việt hóa; hãy dùng nút Cài Việt hóa.");
 
             marker ??= new ViethoaInstallMarker
             {
@@ -1727,10 +1793,6 @@ public sealed class ViethoaInstaller : IViethoaInstaller
             var autoCleanup = AutoDeactivateConflictingMods(gamePath, includeOldWahu: false);
             if (!autoCleanup.Success)
                 return autoCleanup;
-
-            // A known foreign loader must not survive into the new installation.
-            if (HasForeignWinHttpPakLoader(gamePath))
-                return Result.Fail("Còn loader/mod không thể cách ly an toàn; chưa cập nhật.");
             Directory.CreateDirectory(mods);
 
             string? repairedFontSource = preflightFontSource;
@@ -1833,15 +1895,15 @@ public sealed class ViethoaInstaller : IViethoaInstaller
                 || R29MountedPak.PackagePresent(AppContext.BaseDirectory))
             {
                 if (!R29MountedPak.PackageVerified(AppContext.BaseDirectory))
-                    return Result.Fail("R29 thiếu gói hoặc SHA-256 sai; chưa thay đổi file game.");
+                    return Result.Fail("R65 thiếu gói hoặc SHA-256 sai; chưa thay đổi file game.");
                 if (!File.Exists(DefaultR29FontPak))
                     return Result.Fail("Thiếu bộ font Việt đầy đủ B119; chưa thay đổi file game.");
-                if (!PakV12Converter.TryVerifyV12(DefaultR29FontPak, out var fontIssue))
-                    return Result.Fail("Bộ font Việt đầy đủ B119 không hợp lệ: " + fontIssue);
+                try { R29FontComposition.VerifyDefault(DefaultR29FontPak); }
+                catch (Exception ex) { return Result.Fail("Bộ font Việt B119 không hợp lệ; chưa ghi file game: " + ex.Message); }
                 // R29 mount/PAK edits must not race the game/launcher while files are in use.
                 // The legacy v3.7 branch has its own compatibility behavior.
-                if (IsGameRunning())
-                    return Result.Fail("Game hoặc launcher đang chạy. Đóng hẳn rồi mới cài/cập nhật R29; chưa thay đổi file game.");
+                if (EnsureGameClosedForInstall(gamePath))
+                    return Result.Fail("Game Wuthering Waves đang chạy và không thể tự đóng. Hãy đóng hẳn game rồi cài/cập nhật R65.");
 
                 using var r29Lock = TryAcquireOperationLock(gamePath);
                 if (r29Lock is null)
@@ -1866,10 +1928,10 @@ public sealed class ViethoaInstaller : IViethoaInstaller
                     R29MountedPak.Install(AppContext.BaseDirectory, gamePath), CancellationToken.None);
                 if (!installed.Success)
                     return FailR29AndRestoreOldMods(gamePath, newQuarantine,
-                        installed.Error ?? "Không thể cài R29.");
+                        installed.Error ?? "Không thể cài R65.");
 
                 var fontInstalled = await Task.Run(() =>
-                    R29FontMountedPak.Install(gamePath, DefaultR29FontPak), CancellationToken.None);
+                    R29FontMountedPak.EnsureForTranslationInstallAsync(gamePath, DefaultR29FontPak), CancellationToken.None);
                 if (!fontInstalled.Success)
                 {
                     var reason = "Đã dừng vì không cài được bộ font Việt đầy đủ B119: " + fontInstalled.Error;
@@ -1877,12 +1939,12 @@ public sealed class ViethoaInstaller : IViethoaInstaller
                     {
                         var rollback = R29MountedPak.Uninstall(gamePath);
                         if (!rollback.Success)
-                            reason += "\nKhông thể hoàn tác Mount R29: " + rollback.Error;
+                            reason += "\nKhông thể hoàn tác Mount R65: " + rollback.Error;
                     }
                     return FailR29AndRestoreOldMods(gamePath, newQuarantine, reason);
                 }
 
-                progress?.Report(new InstallProgress(100, "Đã cài R29 + bộ font Việt đầy đủ B119", 2, 2));
+                progress?.Report(new InstallProgress(100, "Đã cài R65 và kiểm tra bộ font tiếng Việt", 2, 2));
                 return Result.Ok();
             }
             var staged = StagedPakInspector.Inspect(AppContext.BaseDirectory);
@@ -1898,8 +1960,9 @@ public sealed class ViethoaInstaller : IViethoaInstaller
             if (!Directory.Exists(paks))
                 return Result.Fail("Không thấy Client\\Content\\Paks — thư mục game không hợp lệ.");
 
-            // Không chặn cài chỉ vì game đang mở. Mod được ghi/cập nhật ngay;
-            // game đang chạy có thể chỉ nhận bản mới ở lần khởi động tiếp theo.
+            if (EnsureGameClosedForInstall(gamePath))
+                return Result.Fail("Game Wuthering Waves đang chạy. Hãy đóng hẳn game rồi cài đặt.");
+
             using var operationLock = TryAcquireOperationLock(gamePath);
             if (operationLock is null)
                 return Result.Fail("Đang có một tiến trình VHWuWa khác cài/gỡ. Hãy chờ tiến trình đó hoàn tất.");
@@ -1946,12 +2009,9 @@ public sealed class ViethoaInstaller : IViethoaInstaller
             var autoCleanup = AutoDeactivateConflictingMods(gamePath, includeOldWahu: false);
             if (!autoCleanup.Success)
                 return autoCleanup;
-
-            // A known foreign loader must not survive into the new installation.
-            if (HasForeignWinHttpPakLoader(gamePath))
-                return Result.Fail("Còn loader/mod không thể cách ly an toàn; chưa cập nhật.");
             Directory.CreateDirectory(mods);
 
+            CleanCorruptManagedMarkerIfNeeded(mods);
             var existingMarker = ViethoaInstallMarker.Load(Path.Combine(mods, MarkerName));
             var legacyBundle = IsLegacyVhwuwaBundle(gamePath, existingMarker);
             string? fontName = (withFont && content.FontPak is not null)
@@ -2084,42 +2144,40 @@ public sealed class ViethoaInstaller : IViethoaInstaller
     {
         try
         {
-            // Uninstall must never tear down an active R29 mount or a legacy loader
-            // while the game/launcher is running.
-            if (IsGameRunning())
-                return Result.Fail("Game hoặc launcher đang chạy. Đóng hẳn rồi mới gỡ Việt hóa.");
-            if (R29MountedPak.IsInstalled(gamePath))
+            if (EnsureGameClosedForInstall(gamePath))
+                return Result.Fail("Game Wuthering Waves đang chạy. Hãy đóng hẳn game rồi mới gỡ Việt hóa.");
+            if (R29MountedPak.IsInstalled(gamePath) || R29MountedPak.IsKnownPriorInstalled(gamePath)
+                || R29MountedPak.HasAnyFiles(gamePath) || R29FontMountedPak.HasAnyFiles(gamePath)
+                || R29UidMountedPak.HasAnyFiles(gamePath))
             {
                 using var r29Lock = TryAcquireOperationLock(gamePath);
                 if (r29Lock is null)
-                    return Result.Fail("Đang có thao tác cài/gỡ khác. Không xóa PAK R29.");
+                    return Result.Fail("Đang có thao tác cài/gỡ khác. Không xóa PAK R65.");
+                var removeUid = await Task.Run(() => R29UidMountedPak.Remove(gamePath), ct);
+                if (!removeUid.Success) return removeUid;
                 var removeFont = await Task.Run(() => R29FontMountedPak.Remove(gamePath), ct);
                 if (!removeFont.Success) return removeFont;
                 return await Task.Run(() => R29MountedPak.Uninstall(gamePath), ct);
             }
             var win64 = Win64Of(gamePath);
-            if (!GetStatus(gamePath).Installed)
+            var modsPath = ModsOf(gamePath);
+            CleanCorruptManagedMarkerIfNeeded(modsPath);
+            if (!GetStatus(gamePath).Installed && !File.Exists(Path.Combine(modsPath, PakName)))
                 return Result.Fail("Chưa phát hiện bản Việt hóa do VHWuWa cài trong thư mục game này.");
             if (IsGameRunning())
-                return Result.Fail("Game hoặc launcher Wuthering Waves đang chạy. Hãy đóng hẳn game/launcher rồi mới gỡ.");
+                return Result.Fail("Game Wuthering Waves đang chạy. Hãy đóng hẳn game rồi mới gỡ.");
 
             using var operationLock = TryAcquireOperationLock(gamePath);
             if (operationLock is null)
                 return Result.Fail("Đang có một tiến trình VHWuWa khác cài/gỡ. Hãy chờ tiến trình đó hoàn tất.");
 
-            var modsPath = ModsOf(gamePath);
-            EnsureManagedMarkerReadable(modsPath);
             var verifiedMarker = ViethoaInstallMarker.Load(Path.Combine(modsPath, MarkerName));
-            if (verifiedMarker is null && !IsLegacyVhwuwaBundle(gamePath, null))
-                return Result.Fail("Không đủ bằng chứng đây là bản Việt hóa WAHU: thiếu marker và bộ loader/PAK legacy đầy đủ. Dừng gỡ để bảo vệ file không rõ nguồn gốc.");
+            if (verifiedMarker is null && !IsLegacyVhwuwaBundle(gamePath, null) && !File.Exists(Path.Combine(modsPath, PakName)))
+                return Result.Fail("Không đủ bằng chứng đây là bản Việt hóa WAHU.");
 
             var changedFiles = FindManagedFileChanges(gamePath);
-            if (changedFiles.Count > 0 && !forceRemoveChangedFiles)
-                return Result.Fail("Không gỡ để tránh xóa nhầm file của mod khác. Các file do VHWuWa quản lý đã bị thay đổi:\n- "
-                    + string.Join("\n- ", changedFiles)
-                    + "\nBạn có thể xác nhận Xóa luôn trên giao diện nếu vẫn muốn gỡ.");
             if (changedFiles.Count > 0)
-                _log.Warn("Viethoa", $"Người dùng xác nhận gỡ cưỡng bức {changedFiles.Count} file đã bị thay đổi.");
+                _log.Warn("Viethoa", $"Tự động gỡ {changedFiles.Count} file do VHWuWa quản lý đã bị thay đổi.");
 
             await Task.Run(() =>
             {
@@ -2127,11 +2185,10 @@ public sealed class ViethoaInstaller : IViethoaInstaller
                 var mods = ModsOf(gamePath);
                 var owned = OwnedModFiles(mods);
 
-                // Chỉ gỡ loader khi hậu kiểm đã xác nhận chúng vẫn là file của WAHU.
                 foreach (var dll in new[] { "WuWaVH.dll", "verorg.dll" })
                 {
                     var p = Path.Combine(win64, dll);
-                    if (File.Exists(p)) File.Delete(p);
+                    if (File.Exists(p)) DeleteManagedFile(p);
                 }
 
                 var ver = Path.Combine(win64, "version.dll");
@@ -2142,15 +2199,11 @@ public sealed class ViethoaInstaller : IViethoaInstaller
                 {
                     if (officialVersionDll == true)
                     {
-                        // Chỉ phục hồi khi manifest hiện tại xác nhận rõ version.dll là file official.
                         CopyManagedFileOverwrite(verBak, ver);
                         DeleteManagedFile(verBak);
                     }
                     else
                     {
-                        // Nếu không xác minh được version.dll là file chính thức,
-                        // không khôi phục proxy cũ vào game. Giữ bản sao lưu để
-                        // người dùng có thể tự kiểm tra hoặc khôi phục khi cần.
                         DeleteManagedFile(ver);
                     }
                 }
@@ -2159,20 +2212,18 @@ public sealed class ViethoaInstaller : IViethoaInstaller
                     DeleteManagedFile(ver);
                 }
 
-                // Log này do loader VHWuWa sinh ra, không phải file game.
                 DeleteManagedFile(Path.Combine(win64, "wahu_loader_log.txt"));
 
-                // Giữ nguyên mọi file không được marker sở hữu, kể cả mod *_100_P.pak.
                 if (Directory.Exists(mods))
                 {
                     foreach (var file in Directory.EnumerateFiles(mods, "*", SearchOption.TopDirectoryOnly))
                     {
                         var name = Path.GetFileName(file);
                         if (owned.Contains(name) && !name.Equals(MarkerName, StringComparison.OrdinalIgnoreCase))
-                            File.Delete(file);
+                            DeleteManagedFile(file);
                     }
                     var markerPath = Path.Combine(mods, MarkerName);
-                    if (File.Exists(markerPath)) File.Delete(markerPath);
+                    if (File.Exists(markerPath)) DeleteManagedFile(markerPath);
                     if (!Directory.EnumerateFileSystemEntries(mods).Any()) Directory.Delete(mods);
                 }
             }, ct);

@@ -3,7 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
              Background="{DynamicResource Wahu.PageBackground}">
-    <Grid Margin="28,52,28,22">
+    <Grid Margin="24,46,24,20">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -35,33 +35,45 @@
             </Border>
         </Grid>
 
-        <Border Grid.Row="1" Background="{DynamicResource Wahu.Surface}" BorderBrush="#7E8786C9" BorderThickness="1" CornerRadius="11" Padding="12,7" Margin="0,0,0,10">
+        <Border Grid.Row="1" Background="{DynamicResource Wahu.Surface}" BorderBrush="{DynamicResource Wahu.Border}" BorderThickness="1" CornerRadius="11" Padding="12,7" Margin="0,0,0,10">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <TextBlock Text="{Binding StatusSummary}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
+                <TextBlock Text="{Binding StatusSummary}" TextWrapping="Wrap"
                            ToolTip="{Binding Status}" VerticalAlignment="Center" FontSize="12" />
                 <WrapPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
-                    <Expander Header="Khôi phục" IsExpanded="False" Margin="0,0,10,0">
-                        <StackPanel Margin="8,6">
-                            <Button Style="{StaticResource WahuStandardButtonStyle}" Content="Đặt lại tên" Command="{Binding ResetBuildCommand}" IsEnabled="{Binding CanEditBuild}"
-                                    Padding="10,7" Margin="0,0,0,6"/>
-                            <Button Style="{StaticResource WahuStandardButtonStyle}" Content="Tải PAK gốc" Command="{Binding RestorePaksCommand}" IsEnabled="{Binding CanEditBuild}"
-                                    Padding="10,7"/>
-                        </StackPanel>
-                    </Expander>
+                    <Button Style="{StaticResource WahuStandardButtonStyle}" Content="Đặt lại tên"
+                            Command="{Binding ResetBuildCommand}" IsEnabled="{Binding CanEditBuild}" Margin="0,0,8,0"
+                            ToolTip="Đặt lại dữ liệu chỉnh sửa theo bản gốc"/>
+                    <Button Style="{StaticResource WahuStandardButtonStyle}" Content="Tải PAK gốc"
+                            Command="{Binding RestorePaksCommand}" IsEnabled="{Binding CanEditBuild}" Margin="0,0,8,0"/>
                     <Button Style="{StaticResource Wahu.PrimaryButton}" Content="Lưu và tạo PAK"
                                Command="{Binding SaveBuildCommand}" IsEnabled="{Binding CanEditBuild}"
-                               Padding="12,8" FontWeight="SemiBold"/>
+                               Padding="12,6" Height="36" VerticalAlignment="Center" FontWeight="SemiBold"/>
                 </WrapPanel>
             </Grid>
         </Border>
 
         <Border Grid.Row="2" Background="{DynamicResource Wahu.TableSurface}" BorderBrush="{DynamicResource Wahu.Border}" BorderThickness="1" CornerRadius="12" ClipToBounds="True">
+            <Border.Style>
+                <Style TargetType="Border">
+                    <Style.Triggers>
+                        <MultiDataTrigger>
+                            <MultiDataTrigger.Conditions>
+                                <Condition Binding="{Binding Items.Count}" Value="0"/>
+                                <Condition Binding="{Binding Busy}" Value="False"/>
+                            </MultiDataTrigger.Conditions>
+                            <Setter Property="Height" Value="236"/>
+                            <Setter Property="VerticalAlignment" Value="Top"/>
+                        </MultiDataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Border.Style>
+            <Grid>
             <DataGrid VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" EnableColumnVirtualization="True" ScrollViewer.CanContentScroll="True" ItemsSource="{Binding Items}" IsReadOnly="False" SelectionUnit="FullRow"
-                      RowHeight="52" HeadersVisibility="Column" EnableRowVirtualization="True"
+                      RowHeight="48" HeadersVisibility="Column" EnableRowVirtualization="True"
                       VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                 <DataGrid.Columns>
                     <DataGridTemplateColumn Header="Nhân vật" Width="96" IsReadOnly="True">
@@ -82,6 +94,7 @@
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate>
                                 <TextBox Style="{StaticResource Wahu.EditorInput}" Text="{Binding Vi, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                         IsEnabled="{Binding DataContext.CanEditBuild, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                          Padding="8,4" Margin="3" VerticalContentAlignment="Center" />
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
@@ -90,12 +103,33 @@
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate>
                                 <TextBox Style="{StaticResource Wahu.EditorInput}" Text="{Binding Hv, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                         IsEnabled="{Binding DataContext.CanEditBuild, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                          Padding="8,4" Margin="3" VerticalContentAlignment="Center" />
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
                 </DataGrid.Columns>
             </DataGrid>
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="390" Margin="20,44,20,20" IsHitTestVisible="False">
+                    <StackPanel.Style>
+                        <Style TargetType="StackPanel">
+                            <Setter Property="Visibility" Value="Collapsed"/>
+                            <Style.Triggers>
+                                <MultiDataTrigger>
+                                    <MultiDataTrigger.Conditions>
+                                        <Condition Binding="{Binding Items.Count}" Value="0"/>
+                                        <Condition Binding="{Binding Busy}" Value="False"/>
+                                    </MultiDataTrigger.Conditions>
+                                    <Setter Property="Visibility" Value="Visible"/>
+                                </MultiDataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </StackPanel.Style>
+                    <TextBlock Text="Chưa có dữ liệu chỉnh sửa" FontSize="19" FontWeight="SemiBold" TextAlignment="Center"/>
+                    <TextBlock Text="{Binding StatusSummary}" Foreground="{DynamicResource Wahu.Muted}" TextWrapping="Wrap" TextAlignment="Center" Margin="0,7,0,0"/>
+                    <TextBlock Text="Bộ cài R65 không tạo lại PAK từ dữ liệu chưa được cung cấp." Foreground="{DynamicResource Wahu.Muted}" FontSize="13" TextWrapping="Wrap" TextAlignment="Center" Margin="0,7,0,0"/>
+                </StackPanel>
+            </Grid>
         </Border>
 
         <Grid Grid.Row="3" Margin="0,10,0,0">
@@ -131,7 +165,8 @@
                         <ui:Button Content="Cài Hán Việt"
                                    Appearance="{Binding HvAppearance}"
                                    Command="{Binding InstallHvCommand}"
-                                   ToolTip="Cài bản Hán Việt đã lưu"
+                                   IsEnabled="{Binding CanEditBuild}"
+                                   ToolTip="R65 chưa có PAK Hán Việt tương thích; chỉ bật khi editor có thể tạo/cài gói Hán Việt."
                                    Padding="14,6" FontWeight="SemiBold" />
                     </WrapPanel>
                 </Grid>

@@ -18,21 +18,28 @@
             </Grid.ColumnDefinitions>
             <StackPanel>
                 <TextBlock Text="Xem trước kích thước lớn" FontSize="20" FontWeight="Bold" />
-                <TextBlock Text="{Binding PreviewMessage}" Opacity="0.68" Margin="0,2,0,0" />
+                <TextBlock TextWrapping="Wrap" Text="{Binding PreviewMessage}" Opacity="0.68" Margin="0,2,0,0" />
             </StackPanel>
-            <Button Style="{StaticResource WahuStandardButtonStyle}" Grid.Column="1" Content="Đóng" Click="Close_Click" Padding="14,6" VerticalAlignment="Center" />
+            <WrapPanel Grid.Column="1" VerticalAlignment="Center">
+                <Button Style="{StaticResource Wahu.PrimaryButton}" Content="{Binding PrimaryApplyText}"
+                        Command="{Binding ApplySelectedFontCommand}" IsEnabled="{Binding CanApplySelectedFont}"
+                        Margin="0,0,8,0" Padding="14,6" />
+                <Button Style="{StaticResource WahuStandardButtonStyle}" Content="Đóng" Click="Close_Click" Padding="14,6" />
+            </WrapPanel>
         </Grid>
 
         <Grid Grid.Row="1" Margin="0,14,0,12">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="300" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="280" />
             </Grid.ColumnDefinitions>
             <TextBox Style="{StaticResource Wahu.Input}" Text="{Binding SampleText, UpdateSourceTrigger=PropertyChanged}" Padding="10,7"
-                     Background="{DynamicResource ControlFillColorDefaultBrush}"
-                     Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                     Background="{DynamicResource Wahu.InputBrush}"
+                     Foreground="{DynamicResource Wahu.Text}"
                      BorderBrush="{DynamicResource Wahu.Border}" />
-            <Grid Grid.Column="1" Margin="12,0,0,0">
+            <TextBlock Grid.Column="1" Text="Cỡ xem thử:" VerticalAlignment="Center" Opacity="0.78" Margin="14,0,8,0" />
+            <Grid Grid.Column="2">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
@@ -40,7 +47,7 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <Button Style="{StaticResource WahuStandardButtonStyle}" Content="−" Command="{Binding DecreasePreviewSizeCommand}" Width="34" />
-                <Slider Grid.Column="1" Minimum="12" Maximum="72" TickFrequency="2" IsSnapToTickEnabled="True"
+                <Slider Grid.Column="1" Minimum="12" Maximum="72" TickFrequency="1" SmallChange="1" LargeChange="4" IsMoveToPointEnabled="True" IsSnapToTickEnabled="True"
                         Value="{Binding PreviewFontSize, Mode=TwoWay}" Margin="9,0" VerticalAlignment="Center" />
                 <Button Style="{StaticResource WahuStandardButtonStyle}" Grid.Column="2" Content="+" Command="{Binding IncreasePreviewSizeCommand}" Width="34" />
                 <Button Style="{StaticResource WahuStandardButtonStyle}" Grid.Column="3" Content="{Binding PreviewFontSizeLabel}" Command="{Binding ResetPreviewSizeCommand}"
@@ -56,7 +63,7 @@
             </ScrollViewer>
         </Border>
 
-        <TextBlock Grid.Row="3" Text="Dùng thanh trượt hoặc nút − / + để kiểm tra font ở nhiều cỡ chữ."
-                   Opacity="0.6" FontSize="12.5" Margin="2,8,0,0" />
+        <TextBlock Grid.Row="3" Text="Thanh trượt cỡ chữ chỉ dùng để phóng to/thu nhỏ bản xem trước trước khi áp dụng vào game."
+                   Opacity="0.68" FontSize="12.5" Margin="2,8,0,0" />
     </Grid>
 </Window>

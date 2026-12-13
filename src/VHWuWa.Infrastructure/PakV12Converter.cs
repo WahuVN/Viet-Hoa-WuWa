@@ -156,6 +156,154 @@ public static class PakV12Converter
         }
     }
 
+    public static Dictionary<string, byte[]> ExtractEntriesFromV12(
+        string v12Path,
+        IReadOnlyCollection<string> wantedPaths)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(v12Path);
+        if (wantedPaths is null || wantedPaths.Count == 0)
+            throw new ArgumentException("Danh sách file cần trích rỗng.", nameof(wantedPaths));
+
+        var wanted = new HashSet<string>(
+            wantedPaths.Select(p => p.Replace('\\', '/').TrimStart('/')),
+            StringComparer.OrdinalIgnoreCase);
+
+        using var fs = new FileStream(v12Path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        if (fs.Length < FooterSize)
+            throw new InvalidDataException("PAK quá nhỏ hoặc thiếu footer 221 byte.");
+
+        var footer = new byte[FooterSize];
+        fs.Seek(-FooterSize, SeekOrigin.End);
+        ReadExact(fs, footer, "footer");
+        var footerMagic = footer.AsSpan().LastIndexOf(Magic);
+        if (footerMagic < 17 || footerMagic + 44 > footer.Length)
+            throw new InvalidDataException("Không tìm thấy footer PAK V12 hợp lệ.");
+        if (ReadUInt32(footer, footerMagic + 4) != 12)
+            throw new InvalidDataException("PAK không phải phiên bản V12.");
+
+        var indexOffset = ReadUInt64(footer, footerMagic + 8);
+        var indexSize = ReadUInt64(footer, footerMagic + 16);
+        if (indexSize > int.MaxValue || indexOffset + indexSize > (ulong)fs.Length)
+            throw new InvalidDataException("Primary index nằm ngoài phạm vi PAK.");
+
+        var primary = new byte[(int)indexSize];
+        fs.Seek((long)indexOffset, SeekOrigin.Begin);
+        ReadExact(fs, primary, "primary index");
+        if (!CryptographicOperations.FixedTimeEquals(SHA1.HashData(primary), footer.AsSpan(footerMagic + 24, 20)))
+            throw new InvalidDataException("SHA-1 của primary index không khớp.");
+
+        var cursor = 0;
+        SkipFString(primary, ref cursor, "mount point");
+        var entryCount = ReadInt32(primary, ref cursor, "số entry");
+        if (entryCount < 0) throw new InvalidDataException("Số entry không hợp lệ.");
+        _ = Take(primary, ref cursor, 8, "seed");
+        var hasPhi = ReadInt32(primary, ref cursor, "cờ PathHashIndex");
+        _ = ReadInt64(primary, ref cursor, "vị trí PathHashIndex");
+        _ = ReadInt64(primary, ref cursor, "kích thước PathHashIndex");
+        _ = Take(primary, ref cursor, 20, "SHA-1 PathHashIndex");
+        var hasFdi = ReadInt32(primary, ref cursor, "cờ FullDirectoryIndex");
+        var fdiOffset = ReadInt64(primary, ref cursor, "vị trí FullDirectoryIndex");
+        var fdiSize = ReadInt64(primary, ref cursor, "kích thước FullDirectoryIndex");
+        var fdiSha1 = Take(primary, ref cursor, 20, "SHA-1 FullDirectoryIndex");
+        if (hasPhi != 1 || hasFdi != 1 || fdiOffset < 0 || fdiSize < 0 || fdiSize > int.MaxValue)
+            throw new InvalidDataException("FullDirectoryIndex không hợp lệ.");
+
+        var encodedSize = ReadInt32(primary, ref cursor, "kích thước encoded entries");
+        if (encodedSize != checked(entryCount * 13))
+            throw new InvalidDataException("Kích thước encoded entries V12 không hợp lệ.");
+        var encoded = Take(primary, ref cursor, encodedSize, "encoded entries");
+
+        var fdi = new byte[(int)fdiSize];
+        fs.Seek(fdiOffset, SeekOrigin.Begin);
+        ReadExact(fs, fdi, "FullDirectoryIndex");
+        if (!CryptographicOperations.FixedTimeEquals(SHA1.HashData(fdi), fdiSha1))
+            throw new InvalidDataException("SHA-1 của FullDirectoryIndex không khớp.");
+
+        var found = new Dictionary<string, (uint RecordOffset, uint Size)>(StringComparer.OrdinalIgnoreCase);
+        var fdiCursor = 0;
+        var dirCount = ReadInt32(fdi, ref fdiCursor, "số thư mục");
+        for (var d = 0; d < dirCount; d++)
+        {
+            var dirName = ReadFString(fdi, ref fdiCursor, "tên thư mục").Replace('\\', '/').TrimStart('/');
+            if (dirName == "/") dirName = "";
+            var fileCount = ReadInt32(fdi, ref fdiCursor, "số file");
+            for (var f = 0; f < fileCount; f++)
+            {
+                var fileName = ReadFString(fdi, ref fdiCursor, "tên file").Replace('\\', '/').TrimStart('/');
+                var entryOffset = ReadInt32(fdi, ref fdiCursor, "offset encoded entry");
+                var fullPath = string.IsNullOrEmpty(dirName)
+                    ? fileName
+                    : (dirName.EndsWith('/') ? dirName + fileName : dirName + "/" + fileName);
+                if (!wanted.Contains(fullPath)) continue;
+                if (entryOffset < 0 || entryOffset + 13 > encoded.Length || entryOffset % 13 != 0)
+                    throw new InvalidDataException("Encoded entry offset không hợp lệ.");
+                if (encoded[entryOffset + 4] != 0)
+                    throw new InvalidDataException("Entry nén không được hỗ trợ cho trích xuất UID.");
+                var size = ReadUInt32(encoded, entryOffset + 5);
+                var recOff = ReadUInt32(encoded, entryOffset + 9);
+                found[fullPath] = (recOff, size);
+            }
+        }
+
+        const int recordHeaderSize = 53;
+        var result = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
+        var headerBuf = new byte[recordHeaderSize];
+        foreach (var path in wanted)
+        {
+            if (!found.TryGetValue(path, out var info))
+                throw new InvalidDataException("PAK không chứa file cần thiết: " + path);
+            if ((long)info.RecordOffset + recordHeaderSize + info.Size > fs.Length)
+                throw new InvalidDataException("Dữ liệu bản ghi nằm ngoài phạm vi PAK: " + path);
+            fs.Seek(info.RecordOffset, SeekOrigin.Begin);
+            ReadExact(fs, headerBuf, "record header");
+            var compMethod = BinaryPrimitives.ReadInt32LittleEndian(headerBuf.AsSpan(24, 4));
+            var uncompSize = BinaryPrimitives.ReadInt64LittleEndian(headerBuf.AsSpan(16, 8));
+            if (compMethod != 0 || uncompSize != info.Size)
+                throw new InvalidDataException("Bản ghi không khớp định dạng uncompressed V12: " + path);
+            var payload = new byte[info.Size];
+            ReadExact(fs, payload, "record payload");
+            if (!CryptographicOperations.FixedTimeEquals(SHA1.HashData(payload), headerBuf.AsSpan(28, 20)))
+                throw new InvalidDataException("SHA-1 dữ liệu trích xuất không khớp: " + path);
+            result[path] = payload;
+        }
+        return result;
+    }
+
+    private static void ReadExact(Stream stream, byte[] buffer, string label)
+    {
+        var read = 0;
+        while (read < buffer.Length)
+        {
+            var n = stream.Read(buffer, read, buffer.Length - read);
+            if (n <= 0) throw new InvalidDataException($"Đọc thiếu dữ liệu {label}.");
+            read += n;
+        }
+    }
+
+    private static string ReadFString(byte[] data, ref int cursor, string label)
+    {
+        var length = ReadInt32(data, ref cursor, label);
+        var bytes = FStringByteLength(length, label);
+        EnsureAvailable(data, cursor, bytes, label);
+        string text;
+        if (length == 0)
+        {
+            text = string.Empty;
+        }
+        else if (length > 0)
+        {
+            var count = bytes > 0 && data[cursor + bytes - 1] == 0 ? bytes - 1 : bytes;
+            text = System.Text.Encoding.UTF8.GetString(data, cursor, count);
+        }
+        else
+        {
+            var count = bytes >= 2 && data[cursor + bytes - 2] == 0 && data[cursor + bytes - 1] == 0 ? bytes - 2 : bytes;
+            text = System.Text.Encoding.Unicode.GetString(data, cursor, count);
+        }
+        cursor += bytes;
+        return text;
+    }
+
     private static byte[] ConvertEntries(byte[] encoded, int entryCount)
     {
         var converted = new byte[checked(entryCount * 13)];

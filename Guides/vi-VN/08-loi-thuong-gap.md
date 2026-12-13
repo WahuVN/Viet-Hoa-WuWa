@@ -6,7 +6,7 @@ Trong **Trang chủ**, bấm **Tự tìm game** hoặc **Chọn thư mục**. Ch
 
 ## Không cài được Việt hóa
 
-Đóng game và kiểm tra đường dẫn trong ứng dụng. R29 dùng SIG có sẵn của game: trước tiên kiểm tra nguồn `Lang_en` như các bản cũ; khi không có nguồn này, chỉ chấp nhận SIG ngôn ngữ khác nếu `MountLang_*` chính thức tham chiếu đúng tệp và SHA-1. **Không cần chuyển game sang tiếng Nhật, không phải tự tạo SIG.** Nếu không xác minh được, ứng dụng dừng trước khi ghi; dùng **Verify/Repair** trong launcher và kiểm tra lại thư mục game. Không tự chép hoặc xóa tệp game gốc.
+Đóng game, chọn đúng thư mục game có `Client`, rồi bấm **Cài Việt hóa**. Ứng dụng tự xử lý các file cần thiết. Nếu vẫn không cài được, kiểm tra quyền ghi và mod/file xung đột; không cần tự chép hay xóa file game.
 
 ## Vẫn còn tiếng Anh sau khi cài
 

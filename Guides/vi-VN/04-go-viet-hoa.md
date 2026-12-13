@@ -6,7 +6,7 @@
 2. Vào **Trang chủ → Tùy chọn nâng cao**.
 3. Chọn **Gỡ Việt hóa**, chờ hoàn tất rồi mở lại game.
 
-Với bản R29, ứng dụng gỡ các tệp bản dịch do chính VHWuWa cài đặt. Không cần tự xóa tệp game gốc.
+Với bản R65, ứng dụng gỡ các tệp bản dịch/font do chính VHWuWa cài đặt. Không cần tự xóa tệp game gốc.
 
 ## Nếu game vẫn còn nội dung từ mod khác
 

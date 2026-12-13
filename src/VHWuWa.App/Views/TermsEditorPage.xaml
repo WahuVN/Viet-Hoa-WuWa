@@ -3,7 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
              Background="{DynamicResource Wahu.PageBackground}">
-    <Grid Margin="28,52,28,22">
+    <Grid Margin="24,46,24,20">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -29,7 +29,7 @@
             </Border>
         </Grid>
 
-        <Border Grid.Row="1" Background="{DynamicResource Wahu.Surface}" BorderBrush="#7E8786C9" BorderThickness="1" CornerRadius="11" Padding="12,7" Margin="0,0,0,10">
+        <Border Grid.Row="1" Background="{DynamicResource Wahu.Surface}" BorderBrush="{DynamicResource Wahu.Border}" BorderThickness="1" CornerRadius="11" Padding="12,7" Margin="0,0,0,10">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
@@ -37,38 +37,66 @@
                 </Grid.RowDefinitions>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="220" />
+                    <ColumnDefinition Width="210" />
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <TextBlock Text="Nhóm" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,9,0" />
-                <ComboBox Style="{StaticResource Wahu.Dropdown}" Grid.Column="1" ItemsSource="{Binding Categories}" SelectedItem="{Binding SelectedCategory, Mode=TwoWay}" Padding="8,5">
+                <Grid Grid.Column="1" Height="36" VerticalAlignment="Center">
+<ComboBox  Height="36" VerticalAlignment="Center" ItemsSource="{Binding Categories}" SelectedItem="{Binding SelectedCategory, Mode=TwoWay}" Padding="8,5">
+                    <ComboBox.Style>
+                        <Style TargetType="ComboBox" BasedOn="{StaticResource Wahu.Dropdown}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding Categories.Count}" Value="0"><Setter Property="IsEnabled" Value="False"/></DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </ComboBox.Style>
                     <ComboBox.ItemTemplate><DataTemplate>
                         <TextBlock Text="{Binding Display}" Foreground="{DynamicResource Wahu.Text}" />
                     </DataTemplate></ComboBox.ItemTemplate>
                 </ComboBox>
+                <TextBlock Text="Chưa có nhóm" Foreground="{DynamicResource Wahu.Muted}" Margin="12,0,30,0" VerticalAlignment="Center" IsHitTestVisible="False">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock" BasedOn="{StaticResource Wahu.BaseText}">
+                            <Setter Property="Visibility" Value="Collapsed"/>
+                            <Style.Triggers><DataTrigger Binding="{Binding Categories.Count}" Value="0"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+</Grid>
                 <WrapPanel Grid.Column="3" VerticalAlignment="Center">
-                    <Expander Header="Khôi phục" IsExpanded="False" Margin="0,0,9,0">
-                        <StackPanel Margin="8,6">
-                            <Button Style="{StaticResource WahuStandardButtonStyle}" Content="Đặt lại nhóm" Command="{Binding ResetBuildCommand}" IsEnabled="{Binding CanEditBuild}"
-                                    Padding="10,7" Margin="0,0,0,6"/>
-                            <Button Style="{StaticResource WahuStandardButtonStyle}" Content="Tải PAK gốc" Command="{Binding RestorePaksCommand}" IsEnabled="{Binding CanEditBuild}"
-                                    Padding="10,7"/>
-                        </StackPanel>
-                    </Expander>
+                    <Button Style="{StaticResource WahuStandardButtonStyle}" Content="Đặt lại nhóm"
+                            Command="{Binding ResetBuildCommand}" IsEnabled="{Binding CanEditBuild}" Margin="0,0,8,0"
+                            ToolTip="Đặt lại dữ liệu chỉnh sửa theo bản gốc"/>
+                    <Button Style="{StaticResource WahuStandardButtonStyle}" Content="Tải PAK gốc"
+                            Command="{Binding RestorePaksCommand}" IsEnabled="{Binding CanEditBuild}" Margin="0,0,8,0"/>
                     <Button Style="{StaticResource Wahu.PrimaryButton}" Content="Lưu và tạo PAK"
                                Command="{Binding SaveBuildCommand}" IsEnabled="{Binding CanEditBuild}"
-                               Padding="12,8" FontWeight="SemiBold"/>
+                               Padding="12,6" Height="36" VerticalAlignment="Center" FontWeight="SemiBold"/>
                 </WrapPanel>
-                <TextBlock Grid.Row="1" Grid.ColumnSpan="4" Text="{Binding StatusSummary}" TextWrapping="NoWrap"
-                           TextTrimming="CharacterEllipsis" ToolTip="{Binding Status}"
+                <TextBlock Grid.Row="1" Grid.ColumnSpan="4" Text="{Binding StatusSummary}" TextWrapping="Wrap" ToolTip="{Binding Status}"
                            Margin="0,8,0,0" Opacity="0.82" FontSize="12" />
             </Grid>
         </Border>
 
         <Border Grid.Row="2" Background="{DynamicResource Wahu.TableSurface}" BorderBrush="{DynamicResource Wahu.Border}" BorderThickness="1" CornerRadius="12" ClipToBounds="True">
+            <Border.Style>
+                <Style TargetType="Border">
+                    <Style.Triggers>
+                        <MultiDataTrigger>
+                            <MultiDataTrigger.Conditions>
+                                <Condition Binding="{Binding Items.Count}" Value="0"/>
+                                <Condition Binding="{Binding Busy}" Value="False"/>
+                            </MultiDataTrigger.Conditions>
+                            <Setter Property="Height" Value="236"/>
+                            <Setter Property="VerticalAlignment" Value="Top"/>
+                        </MultiDataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Border.Style>
+            <Grid>
             <DataGrid VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" EnableColumnVirtualization="True" ScrollViewer.CanContentScroll="True" ItemsSource="{Binding Items}" IsReadOnly="False" SelectionUnit="FullRow"
-                      RowHeight="48" HeadersVisibility="Column" EnableRowVirtualization="True"
+                      RowHeight="44" HeadersVisibility="Column" EnableRowVirtualization="True"
                       VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
                 <DataGrid.Columns>
                     <DataGridTextColumn Header="CN" Binding="{Binding Cn}" Width="125" MinWidth="90" IsReadOnly="True" ElementStyle="{StaticResource Wahu.TableCellText}" />
@@ -94,6 +122,7 @@
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate>
                                 <TextBox Style="{StaticResource Wahu.EditorInput}" Text="{Binding Vi, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                         IsEnabled="{Binding DataContext.CanEditBuild, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                          TextWrapping="Wrap" AcceptsReturn="True" VerticalScrollBarVisibility="Auto"
                                          VerticalAlignment="Center" Margin="3" Padding="4,2" />
                             </DataTemplate>
@@ -104,6 +133,7 @@
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate>
                                 <TextBox Style="{StaticResource Wahu.EditorInput}" Text="{Binding Hv, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                         IsEnabled="{Binding DataContext.CanEditBuild, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                          TextWrapping="Wrap" AcceptsReturn="True" VerticalScrollBarVisibility="Auto"
                                          VerticalAlignment="Center" Margin="3" Padding="4,2" />
                             </DataTemplate>
@@ -111,6 +141,26 @@
                     </DataGridTemplateColumn>
                 </DataGrid.Columns>
             </DataGrid>
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="390" Margin="20,44,20,20" IsHitTestVisible="False">
+                    <StackPanel.Style>
+                        <Style TargetType="StackPanel">
+                            <Setter Property="Visibility" Value="Collapsed"/>
+                            <Style.Triggers>
+                                <MultiDataTrigger>
+                                    <MultiDataTrigger.Conditions>
+                                        <Condition Binding="{Binding Items.Count}" Value="0"/>
+                                        <Condition Binding="{Binding Busy}" Value="False"/>
+                                    </MultiDataTrigger.Conditions>
+                                    <Setter Property="Visibility" Value="Visible"/>
+                                </MultiDataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </StackPanel.Style>
+                    <TextBlock Text="Chưa có dữ liệu chỉnh sửa" FontSize="19" FontWeight="SemiBold" TextAlignment="Center"/>
+                    <TextBlock Text="{Binding StatusSummary}" Foreground="{DynamicResource Wahu.Muted}" TextWrapping="Wrap" TextAlignment="Center" Margin="0,7,0,0"/>
+                    <TextBlock Text="Bộ cài R65 không tạo lại PAK từ dữ liệu chưa được cung cấp." Foreground="{DynamicResource Wahu.Muted}" FontSize="13" TextWrapping="Wrap" TextAlignment="Center" Margin="0,7,0,0"/>
+                </StackPanel>
+            </Grid>
         </Border>
 
         <!-- Banner thông báo cài đặt sau khi tạo PAK -->
@@ -131,7 +181,9 @@
                     <ui:Button Content="Cài Việt hóa" Appearance="{Binding ViAppearance}"
                                Command="{Binding InstallViCommand}" Padding="12,7" Margin="0,0,8,0" FontWeight="SemiBold" FontSize="12" />
                     <ui:Button Content="Cài Hán Việt" Appearance="{Binding HvAppearance}"
-                               Command="{Binding InstallHvCommand}" Padding="12,7" FontWeight="SemiBold" FontSize="12" />
+                               Command="{Binding InstallHvCommand}" IsEnabled="{Binding CanEditBuild}"
+                               ToolTip="R65 chưa có PAK Hán Việt tương thích; chỉ bật khi editor có thể tạo/cài gói Hán Việt."
+                               Padding="12,7" FontWeight="SemiBold" FontSize="12" />
                 </WrapPanel>
             </Grid>
         </Border>

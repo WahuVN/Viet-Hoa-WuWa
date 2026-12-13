@@ -26,15 +26,18 @@ public sealed class R29MountedPakTests : IDisposable
     }
 
     [Fact]
-    public void UnknownExternalMount_IsNeverAcceptedAsManagedR29()
+    public void UnknownExternalMount_IsNotAcceptedAsInstalled_AndUninstallForceCleansIt()
     {
         var game = Path.Combine(_root, "Game");
         var dir = Path.Combine(game, "Client", "Saved", "Resources", "3.8.0", "Mount");
+        var stock = Path.Combine(dir, "MountResource.txt");
         Directory.CreateDirectory(dir);
         File.WriteAllText(Path.Combine(dir, "Vietnamese.txt"), "::Mount::\nexternal\n::Del::\n");
+        File.WriteAllText(stock, "::Mount::\nResource/3.8.16/pakchunk0-WindowsNoEditor_P,20,A,B,,\n::Del::\n");
         Assert.False(R29MountedPak.IsInstalled(game));
-        Assert.False(R29MountedPak.Uninstall(game).Success);
-        Assert.True(File.Exists(Path.Combine(dir, "Vietnamese.txt")));
+        Assert.True(R29MountedPak.Uninstall(game).Success);
+        Assert.False(File.Exists(Path.Combine(dir, "Vietnamese.txt")));
+        Assert.True(File.Exists(stock));
     }
 
     [Fact]
@@ -43,8 +46,8 @@ public sealed class R29MountedPakTests : IDisposable
         var app = Path.Combine(_root, "R29App");
         var content = Path.Combine(app, "content");
         Directory.CreateDirectory(content);
-        File.WriteAllText(Path.Combine(content, "r29-release.json"),
-            "{\"appVersion\":\"3.0.19\",\"translationRelease\":\"R29\"}");
+        File.WriteAllText(Path.Combine(content, "r65-release.json"),
+            "{\"appVersion\":\"3.0.29\",\"translationRelease\":\"R65\"}");
 
         Assert.True(R29MountedPak.ReleaseRequired(app));
         Assert.False(R29MountedPak.PackagePresent(app));
@@ -202,6 +205,31 @@ public sealed class R29MountedPakTests : IDisposable
         Directory.CreateDirectory(Path.GetDirectoryName(sig)!);
         File.WriteAllBytes(sig, new byte[] { 1, 2, 3 });
         return (game, sig, mount);
+    }
+
+    [Fact]
+    public void ForeignOrTamperedDestinationPak_IsNotAcceptedAsPriorR29()
+    {
+        var game = Path.Combine(_root, "ForeignPriorR29");
+        var res = Path.Combine(game, "Client", "Saved", "Resources", "3.8.0");
+        var pakDir = Path.Combine(res, "Vietnamese");
+        var mountDir = Path.Combine(res, "Mount");
+        Directory.CreateDirectory(pakDir);
+        Directory.CreateDirectory(mountDir);
+        var pak = Path.Combine(pakDir, "Vietnamese_99_P.pak");
+        var sig = Path.Combine(pakDir, "Vietnamese_99_P.sig");
+        var sidecar = Path.Combine(mountDir, "Vietnamese.txt");
+        File.WriteAllBytes(pak, new byte[] { 1, 2, 3, 4 });
+        File.WriteAllBytes(sig, Array.Empty<byte>());
+        var pakSha1 = Convert.ToHexString(System.Security.Cryptography.SHA1.HashData(File.ReadAllBytes(pak)));
+        var sigSha1 = Convert.ToHexString(System.Security.Cryptography.SHA1.HashData(Array.Empty<byte>()));
+        File.WriteAllText(sidecar, $"::Mount::\r\nVietnamese/Vietnamese_99_P,99,{pakSha1},{sigSha1},,\r\n::Del::\r\n");
+
+        Assert.False(R29MountedPak.IsInstalled(game));
+        Assert.False(R29MountedPak.IsKnownPriorInstalled(game));
+        Assert.True(R29MountedPak.Uninstall(game).Success);
+        Assert.False(File.Exists(pak));
+        Assert.False(File.Exists(sidecar));
     }
 
     [Theory]

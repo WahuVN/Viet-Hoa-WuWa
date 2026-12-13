@@ -3,175 +3,84 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
              Background="{DynamicResource Wahu.PageBackground}">
-    <Grid Margin="24,50,24,20">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" />
-        </Grid.RowDefinitions>
-
-        <Grid Margin="0,0,0,12">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-            <StackPanel>
-                <TextBlock Text="Trợ giúp" FontFamily="{StaticResource WahuHeadingFontFamily}" FontSize="25" FontWeight="SemiBold" />
-                <TextBlock Text="Cài đặt · Cập nhật · Khắc phục lỗi"
-                           TextWrapping="Wrap" Opacity="0.68" FontSize="12" Margin="0,3,0,0" />
-                <Button Style="{StaticResource WahuStandardButtonStyle}" Content="Hỗ trợ Discord"
-                        Command="{Binding OpenSupportCommand}" ToolTip="Mở cộng đồng để được hỗ trợ cài đặt hoặc báo lỗi"
-                        HorizontalAlignment="Left" Margin="0,9,0,0" Padding="11,6" />
-            </StackPanel>
-            <Button Style="{StaticResource WahuStandardButtonStyle}" Grid.Column="1" Content="Mở tài liệu"
-                    Command="{Binding OpenFolderCommand}" Padding="11,6" VerticalAlignment="Top" Margin="8,0,0,0" />
-        </Grid>
-
-        <Grid Grid.Row="1" Margin="0,0,0,12">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="8" />
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="8" />
-                <ColumnDefinition Width="*" />
-            </Grid.ColumnDefinitions>
-            <Border Grid.Column="0" Background="{DynamicResource Wahu.TableSurface}" BorderBrush="{DynamicResource Wahu.Border}" BorderThickness="1" CornerRadius="8" Padding="11,9">
-                <Grid>
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="32" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                    <Border Width="24" Height="24" CornerRadius="12" Background="#475A78"><TextBlock Foreground="#FFFFFF" Text="1" HorizontalAlignment="Center" VerticalAlignment="Center" FontWeight="Bold" /></Border>
-                    <StackPanel Grid.Column="1"><TextBlock Text="Chọn game" FontWeight="SemiBold" /><TextBlock Text="Tự tìm hoặc chọn thư mục game" FontSize="12.5" Opacity="0.82" /></StackPanel>
-                </Grid>
-            </Border>
-            <Border Grid.Column="2" Background="{DynamicResource Wahu.TableSurface}" BorderBrush="{DynamicResource Wahu.Border}" BorderThickness="1" CornerRadius="8" Padding="11,9">
-                <Grid>
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="32" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                    <Border Width="24" Height="24" CornerRadius="12" Background="#475A78"><TextBlock Foreground="#FFFFFF" Text="2" HorizontalAlignment="Center" VerticalAlignment="Center" FontWeight="Bold" /></Border>
-                    <StackPanel Grid.Column="1"><TextBlock Text="Cài Việt hóa" FontWeight="SemiBold" /><TextBlock Text="R29: tên Anh · Cài" FontSize="12.5" Opacity="0.82" /></StackPanel>
-                </Grid>
-            </Border>
-            <Border Grid.Column="4" Background="{DynamicResource Wahu.TableSurface}" BorderBrush="{DynamicResource Wahu.Border}" BorderThickness="1" CornerRadius="8" Padding="11,9">
-                <Grid>
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="32" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                    <Border Width="24" Height="24" CornerRadius="12" Background="#475A78"><TextBlock Foreground="#FFFFFF" Text="3" HorizontalAlignment="Center" VerticalAlignment="Center" FontWeight="Bold" /></Border>
-                    <StackPanel Grid.Column="1"><TextBlock Text="Mở game" FontWeight="SemiBold" /><TextBlock Text="Chọn ngôn ngữ English" FontSize="12.5" Opacity="0.82" /></StackPanel>
-                </Grid>
-            </Border>
-        </Grid>
-
+    <Grid Margin="24,46,24,20" MaxWidth="1180">
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+        <StackPanel Margin="0,0,0,14">
+            <TextBlock Text="Trợ giúp" FontFamily="{StaticResource WahuHeadingFontFamily}" FontSize="28" FontWeight="SemiBold"/>
+            <TextBlock Text="Hướng dẫn sử dụng và cách xử lý lỗi." Foreground="{DynamicResource Wahu.Muted}" Margin="0,4,0,0"/>
+        </StackPanel>
+        <Border Grid.Row="1" Background="{DynamicResource Wahu.Surface}" BorderBrush="{DynamicResource Wahu.Border}" BorderThickness="1" CornerRadius="10" Padding="12" Margin="0,0,0,12">
+            <WrapPanel>
+                <Button Style="{StaticResource Wahu.PrimaryButton}" Content="Discord hỗ trợ ↗" Command="{Binding OpenSupportCommand}" Margin="0,0,8,4"/>
+                <Button Style="{StaticResource WahuStandardButtonStyle}" Content="Báo lỗi ↗" Command="{Binding OpenIssuesCommand}" Margin="0,0,8,4"/>
+                <Button Style="{StaticResource WahuStandardButtonStyle}" Content="Tải bản mới ↗" Command="{Binding OpenReleasesCommand}" Margin="0,0,8,4"/>
+                <Button Style="{StaticResource WahuStandardButtonStyle}" Content="Thư mục tài liệu" Command="{Binding OpenFolderCommand}" Margin="0,0,0,4"/>
+            </WrapPanel>
+        </Border>
         <Grid Grid.Row="2">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="250" />
-                <ColumnDefinition Width="12" />
-                <ColumnDefinition Width="*" />
-            </Grid.ColumnDefinitions>
-
-            <DockPanel Grid.Column="0">
-                <ui:TextBox Background="{DynamicResource Wahu.InputBrush}" BorderBrush="{DynamicResource Wahu.Border}" Foreground="{DynamicResource Wahu.Text}" DockPanel.Dock="Top" Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}"
-                            PlaceholderText="Tìm hướng dẫn" Margin="0,0,0,8" />
-                <ListBox ItemsSource="{Binding Guides}" SelectedItem="{Binding Selected}"
-                         BorderThickness="0" Background="Transparent" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="208"/><ColumnDefinition Width="12"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+            <DockPanel>
+                <ui:TextBox DockPanel.Dock="Top" Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Tìm hướng dẫn…" Margin="0,0,0,8"
+                            Background="{DynamicResource Wahu.InputBrush}" BorderBrush="{DynamicResource Wahu.Border}" Foreground="{DynamicResource Wahu.Text}"/>
+                <ListBox ItemsSource="{Binding Guides}" SelectedItem="{Binding Selected}" BorderThickness="0" Background="Transparent" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                     <ListBox.ItemContainerStyle>
                         <Style TargetType="ListBoxItem">
-                            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                            <Setter Property="Padding" Value="0" />
-                            <Setter Property="Margin" Value="0,0,0,5" />
+                            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                            <Setter Property="Cursor" Value="Hand"/>
+                            <Setter Property="Padding" Value="9,9"/>
+                            <Setter Property="Margin" Value="0,0,0,3"/>
+                            <Setter Property="Template"><Setter.Value>
+                                <ControlTemplate TargetType="ListBoxItem">
+                                    <Border x:Name="ItemSurface" Background="Transparent" CornerRadius="8" Padding="{TemplateBinding Padding}" BorderThickness="1" BorderBrush="Transparent">
+                                        <ContentPresenter/>
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="ItemSurface" Property="Background" Value="{DynamicResource Wahu.TableHover}"/></Trigger>
+                                        <Trigger Property="IsSelected" Value="True"><Setter TargetName="ItemSurface" Property="Background" Value="{DynamicResource Wahu.SideSelected}"/><Setter TargetName="ItemSurface" Property="BorderBrush" Value="{DynamicResource Wahu.ButtonBorder}"/></Trigger>
+                                        <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="ItemSurface" Property="BorderBrush" Value="{DynamicResource Wahu.Accent}"/></Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Setter.Value></Setter>
                         </Style>
                     </ListBox.ItemContainerStyle>
-                    <ListBox.ItemTemplate>
-                        <DataTemplate>
-                            <Grid Margin="9,7">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="30" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Text="{Binding Icon}" FontSize="16" VerticalAlignment="Top" Margin="0,1,0,0" />
-                                <StackPanel Grid.Column="1">
-                                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="12" />
-                                    <TextBlock Text="{Binding Summary}" FontSize="12" Opacity="0.80" TextWrapping="Wrap" Margin="0,2,0,0" />
-                                </StackPanel>
-                            </Grid>
-                        </DataTemplate>
-                    </ListBox.ItemTemplate>
+                    <ListBox.ItemTemplate><DataTemplate>
+                        <TextBlock Text="{Binding Title}" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                    </DataTemplate></ListBox.ItemTemplate>
                 </ListBox>
             </DockPanel>
-
-            <ui:Card Background="{DynamicResource Wahu.Surface}" BorderBrush="{DynamicResource Wahu.Border}" BorderThickness="1" Grid.Column="2" Padding="18">
+            <Border Grid.Column="2" Background="{DynamicResource Wahu.Surface}" BorderBrush="{DynamicResource Wahu.Border}" BorderThickness="1" CornerRadius="10" Padding="20,16">
                 <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="*" />
-                    </Grid.RowDefinitions>
-                    <Grid Margin="0,0,0,10">
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                        <Border Width="40" Height="40" CornerRadius="9" Background="{DynamicResource Wahu.TableSurface}" Margin="0,0,11,0">
-                            <TextBlock Text="{Binding Selected.Icon}" FontSize="20" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                        </Border>
-                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                            <TextBlock Text="{Binding Selected.Title}" FontSize="19" FontWeight="Bold" />
-                            <TextBlock Text="{Binding Selected.Summary}" FontSize="12.5" Opacity="0.80" Margin="0,2,0,0" />
-                        </StackPanel>
-                    </Grid>
-                    <Separator Grid.Row="1" Margin="0,0,0,8" Opacity="0.35" />
-                    <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" Padding="0,0,8,0">
-                        <ItemsControl ItemsSource="{Binding Blocks}">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <Border>
-                                        <Border.Style>
-                                            <Style TargetType="Border">
-                                                <Setter Property="Margin" Value="0,2,0,2" />
-                                                <Setter Property="Padding" Value="0" />
-                                                <Setter Property="CornerRadius" Value="7" />
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding Kind}" Value="h1"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
-                                                    <DataTrigger Binding="{Binding Kind}" Value="h2"><Setter Property="Margin" Value="0,12,0,4" /></DataTrigger>
-                                                    <DataTrigger Binding="{Binding Kind}" Value="h3"><Setter Property="Margin" Value="0,8,0,2" /></DataTrigger>
-                                                    <DataTrigger Binding="{Binding Kind}" Value="step">
-                                                        <Setter Property="Background" Value="{DynamicResource ControlFillColorDefaultBrush}" />
-                                                        <Setter Property="BorderBrush" Value="{DynamicResource ControlElevationBorderBrush}" />
-                                                        <Setter Property="BorderThickness" Value="1" />
-                                                        <Setter Property="Padding" Value="10,8" />
-                                                        <Setter Property="Margin" Value="0,3,0,3" />
-                                                    </DataTrigger>
-                                                    <DataTrigger Binding="{Binding Kind}" Value="note">
-                                                        <Setter Property="Background" Value="{DynamicResource Wahu.TableSurface}" />
-                                                        <Setter Property="BorderBrush" Value="{DynamicResource Wahu.Border}" />
-                                                        <Setter Property="BorderThickness" Value="1,0,0,0" />
-                                                        <Setter Property="Padding" Value="10,8" />
-                                                        <Setter Property="Margin" Value="0,6,0,6" />
-                                                    </DataTrigger>
-                                                    <DataTrigger Binding="{Binding Kind}" Value="code">
-                                                        <Setter Property="Background" Value="#14171B" />
-                                                        <Setter Property="Padding" Value="9,5" />
-                                                    </DataTrigger>
-                                                    <DataTrigger Binding="{Binding Kind}" Value="space"><Setter Property="MinHeight" Value="5" /></DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </Border.Style>
-                                        <TextBlock Text="{Binding Text}" TextWrapping="Wrap" LineHeight="20">
-                                            <TextBlock.Style>
-                                                <Style TargetType="TextBlock">
-                                                    <Setter Property="FontSize" Value="13" />
-                                                    <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding Kind}" Value="h2"><Setter Property="FontSize" Value="17" /><Setter Property="FontWeight" Value="Bold" /><Setter Property="Foreground" Value="{DynamicResource Wahu.Text}" /></DataTrigger>
-                                                        <DataTrigger Binding="{Binding Kind}" Value="h3"><Setter Property="FontSize" Value="13.5" /><Setter Property="FontWeight" Value="SemiBold" /></DataTrigger>
-                                                        <DataTrigger Binding="{Binding Kind}" Value="step"><Setter Property="FontWeight" Value="SemiBold" /></DataTrigger>
-                                                        <DataTrigger Binding="{Binding Kind}" Value="li"><Setter Property="Margin" Value="8,0,0,0" /></DataTrigger>
-                                                        <DataTrigger Binding="{Binding Kind}" Value="note"><Setter Property="Foreground" Value="{DynamicResource Wahu.Text}" /></DataTrigger>
-                                                        <DataTrigger Binding="{Binding Kind}" Value="code"><Setter Property="FontFamily" Value="Consolas" /><Setter Property="Foreground" Value="#E2E7F0" /></DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </TextBlock.Style>
-                                        </TextBlock>
-                                    </Border>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
+                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                    <StackPanel Margin="0,0,0,12">
+                        <TextBlock TextWrapping="Wrap" Text="{Binding Selected.Title}" FontSize="22" FontWeight="SemiBold"/>
+                        <TextBlock Text="{Binding Selected.Summary}" TextWrapping="Wrap" Foreground="{DynamicResource Wahu.Muted}" Margin="0,5,0,0"/>
+                    </StackPanel>
+                    <ScrollViewer x:Name="GuideScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <ItemsControl ItemsSource="{Binding Blocks}" MaxWidth="820" HorizontalAlignment="Left">
+                            <ItemsControl.ItemTemplate><DataTemplate>
+                                <TextBlock Loaded="GuideText_Loaded" DataContextChanged="GuideText_ContextChanged" TextWrapping="Wrap" LineHeight="22">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock" BasedOn="{StaticResource Wahu.BaseText}">
+                                            <Setter Property="FontSize" Value="14"/>
+                                            <Setter Property="Margin" Value="0,3,0,3"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Kind}" Value="h1"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+                                                <DataTrigger Binding="{Binding Kind}" Value="h2"><Setter Property="FontSize" Value="18"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Margin" Value="0,15,0,5"/></DataTrigger>
+                                                <DataTrigger Binding="{Binding Kind}" Value="h3"><Setter Property="FontSize" Value="15"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Margin" Value="0,9,0,3"/></DataTrigger>
+                                                <DataTrigger Binding="{Binding Kind}" Value="li"><Setter Property="Margin" Value="10,3,0,3"/></DataTrigger>
+                                                <DataTrigger Binding="{Binding Kind}" Value="step"><Setter Property="Margin" Value="8,4,0,4"/></DataTrigger>
+                                                <DataTrigger Binding="{Binding Kind}" Value="note"><Setter Property="Foreground" Value="{DynamicResource Wahu.Muted}"/><Setter Property="Margin" Value="8,8,0,8"/></DataTrigger>
+                                                <DataTrigger Binding="{Binding Kind}" Value="code"><Setter Property="FontFamily" Value="Consolas"/></DataTrigger>
+                                                <DataTrigger Binding="{Binding Kind}" Value="space"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </DataTemplate></ItemsControl.ItemTemplate>
                         </ItemsControl>
                     </ScrollViewer>
                 </Grid>
-            </ui:Card>
+            </Border>
         </Grid>
     </Grid>
 </UserControl>

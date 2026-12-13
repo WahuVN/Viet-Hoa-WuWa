@@ -38,6 +38,8 @@ public partial class InstallViewModel : ObservableObject
     [ObservableProperty] private bool _busy;
     [ObservableProperty] private bool _canInstall;
     [ObservableProperty] private bool _fontAvailable;
+    [ObservableProperty] private bool _fontMandatoryForR29;
+    [ObservableProperty] private bool _canToggleFont = true;
     [ObservableProperty] private bool _isHanVietAvailable = true;
     [ObservableProperty] private string _optionHelpText = "";
     [ObservableProperty] private bool _hasConflicts;
@@ -82,31 +84,24 @@ public partial class InstallViewModel : ObservableObject
                 ? $"Phát hiện {oldTranslationFiles.Count} file từ bộ Việt hóa cũ có thể dọn riêng:\n• "
                   + string.Join("\n• ", oldTranslationFiles.Take(8))
                 : "✔ Không tìm thấy file Việt hóa Đặng Dev/fork có thể dọn tự động.";
-        var latestQuarantine = !string.IsNullOrWhiteSpace(_viet.LastQuarantineDirectory)
-            ? _viet.LastQuarantineDirectory : (valid ? _viet.FindLatestQuarantine(game) : null);
-        LastQuarantinePath = latestQuarantine ?? "";
-        HasQuarantine = !string.IsNullOrWhiteSpace(LastQuarantinePath)
-            && Directory.Exists(LastQuarantinePath);
+        LastQuarantinePath = "";
+        HasQuarantine = false;
         ConflictText = HasConflicts
-            ? $"{conflicts.Count} file mod khác:\n• " + string.Join("\n• ", conflicts.Take(8))
+            ? $"{conflicts.Count} mục mod xung đột (tự xóa sạch khi cài):\n• " + string.Join("\n• ", conflicts.Take(8))
             : "";
         FontAvailable = content.FontPak is not null;
+        FontMandatoryForR29 = r29Present;
+        CanToggleFont = FontAvailable && !r29Present;
         HasHanViet = File.Exists(HanVietPakPath);
         var staged = StagedPakInspector.Inspect(AppContext.BaseDirectory);
-        // R29 is mounted without the old DLL/font PAK; never claim that the
-        // separate font option is installed when the R29 branch ignores it.
-        // Only expose installable variants. R29 ships names in English only.
         IsHanVietAvailable = !r29Present;
         if (r29Present)
         {
-            // Conflict cleanup is automatic on Install/Update. Keep backups so
-            // a failed install never permanently destroys the user's mods.
             if (HasConflicts || hasLegacyFiles)
-                ConflictText = "Khi cài, ứng dụng tự dọn " + conflicts.Count
-                    + " mục nghi xung đột và file Việt hóa cũ (nếu có). "
-                    + "Mod được sao lưu trước khi dọn.";
+                ConflictText = "Khi cài, ứng dụng tự xóa vĩnh viễn " + conflicts.Count
+                    + " mục xung đột/Việt hóa cũ và cài đè R65 ngay lập tức.";
             VariantEnglish = true;
-            ApplyFont = true; // Install contract: R29 always includes the verified B119 10-font Vietnamese package.
+            ApplyFont = true;
             FontAvailable = content.FontPak is not null;
             HasHanViet = false;
         }
@@ -116,19 +111,18 @@ public partial class InstallViewModel : ObservableObject
         _r29Installed = r29Installed;
         if (!r29Present) OptionHelpText = "";
         InstallButtonText = !valid ? "Chưa có game PC"
-            : r29Present ? (r29Installed ? "Cài lại Việt hóa" : "Cài Việt hóa")
+            : r29Present ? (r29Installed ? "Cài đè lại Việt hóa" : "Cài Việt hóa")
             : staged.Present ? "PAK R28 chưa tương thích" : "Cài Việt hóa";
         ShowHanVietDownload = !HasHanViet && !staged.Present && !r29Present;
         HanVietDownloadBtnText = HasHanViet ? "Đã có bản Hán Việt" : "Tải bản Hán Việt (~60 MB)";
 
         if (r29Present)
         {
-            ContentText = "Ứng dụng tự dọn mod xung đột và bộ Việt hóa cũ trước khi cài R29. "
-                + "File được sao lưu để có thể khôi phục.";
+            ContentText = "Ứng dụng tự xóa vĩnh viễn mod xung đột và bộ Việt hóa cũ trước khi cài đè R65.";
             CanInstall = valid;
-            Summary = r29Installed ? "Đã cài Việt hóa. Bấm Cài để ghi đè lại."
+            Summary = r29Installed ? "Đã cài Việt hóa. Bấm Cài để xóa xung đột (nếu có) và ghi đè lại."
                 : !valid ? "Hãy chọn đúng thư mục game."
-                : "Sẵn sàng cài Việt hóa R29.";
+                : "Sẵn sàng cài Việt hóa R65 (tự xóa xung đột & cài đè).";
         }
         else if (staged.Present)
         {
@@ -159,7 +153,7 @@ public partial class InstallViewModel : ObservableObject
         {
             var st = installStatus!;
             StatusText = hasLegacyFiles
-                ? "Có bản Việt hóa cũ; sẽ tự dọn khi cài R29."
+                ? "Có bản Việt hóa cũ; sẽ tự dọn khi cài R65."
                 : st.Installed
                     ? $"● Đã cài Việt hóa ({st.VariantLabel}){(st.FontPak is not null ? " · font: " + st.FontPak : "")}"
                     : "○ Chưa cài Việt hóa.";
@@ -179,11 +173,11 @@ public partial class InstallViewModel : ObservableObject
 
         var missingHanViet = VariantHanViet;
         OptionHelpText = missingHanViet
-            ? "R29 hiện dùng tên Anh. Khi cài, ứng dụng tự chuyển về tên Anh và áp bộ font Việt đầy đủ B119 (10 font game)."
-            : "Mặc định cài bộ font Việt đầy đủ B119 (10 font game); sau đó vẫn có thể đổi font riêng.";
+            ? "R65 hiện dùng tên Anh. Khi cài, ứng dụng tự chuyển về tên Anh, áp bộ font Việt đầy đủ B119 và tự dọn mod xung đột."
+            : "Mặc định cài bộ font Việt đầy đủ B119; ứng dụng tự dọn mod xung đột trước khi cài, sau đó vẫn có thể đổi font riêng.";
         CanInstall = _r29InstallReady;
         if (_r29InstallReady)
-            Summary = _r29Installed ? "Đã cài R29. Có thể ghi đè lại hoặc gỡ." : "Sẵn sàng ghi đè Việt hóa.";
+            Summary = _r29Installed ? "Đã cài R65. Có thể ghi đè lại hoặc gỡ." : "Sẵn sàng ghi đè Việt hóa.";
     }
 
     partial void OnVariantHanVietChanged(bool value)
@@ -237,7 +231,7 @@ public partial class InstallViewModel : ObservableObject
             Summary = "Không có mod xung đột để cách ly.";
             return;
         }
-        var answer = System.Windows.MessageBox.Show(
+        var answer = VHWuWa.App.Services.WahuDialog.Show(
             "Danh sách cần xem trước:\n• " + string.Join("\n• ",
                 _viet.FindConflicts(game).Take(15))
             + "\n\nCác file này có thể thuộc mod khác và không nhất thiết gây lỗi. "
@@ -294,11 +288,11 @@ public partial class InstallViewModel : ObservableObject
         }
 
         var preview = string.Join("\n• ", files.Take(15));
-        var answer = System.Windows.MessageBox.Show(
+        var answer = VHWuWa.App.Services.WahuDialog.Show(
             "DỌN RIÊNG BỘ VIỆT HÓA CŨ (ĐẶNG DEV / FORK):\n\n• " + preview
             + (files.Count > 15 ? $"\n... và {files.Count - 15} file khác." : "")
             + "\n\nChuyển file vào vùng cách ly, KHÔNG xoá vĩnh viễn. "
-            + "Giữ nguyên PAK game, WAHU và mod không xác minh. Tiếp tục?",
+            + "Giữ nguyên file game và các mod/file lạ. Tiếp tục?",
             "Xóa xung đột Việt hóa cũ", System.Windows.MessageBoxButton.YesNo,
             System.Windows.MessageBoxImage.Warning, System.Windows.MessageBoxResult.No);
         if (answer != System.Windows.MessageBoxResult.Yes) return;
@@ -315,7 +309,7 @@ public partial class InstallViewModel : ObservableObject
             LastQuarantinePath = result.Value.QuarantineDirectory;
             HasQuarantine = true;
             Summary = $"✅ Đã dọn {result.Value.MovedFiles.Count} file Việt hóa cũ vào cách ly. "
-                + "File loader không xác minh và các mod khác được giữ nguyên.";
+                + "Loader lạ và các mod khác được giữ nguyên.";
         }
         finally
         {
@@ -357,7 +351,7 @@ public partial class InstallViewModel : ObservableObject
         var path = LastQuarantinePath;
         if (string.IsNullOrWhiteSpace(game) || string.IsNullOrWhiteSpace(path)) return;
 
-        var confirm = System.Windows.MessageBox.Show(
+        var confirm = VHWuWa.App.Services.WahuDialog.Show(
             "Khôi phục các mod đã cách ly vào thư mục game? "
             + "File mới hoặc file khác nội dung sẽ KHÔNG bị ghi đè.",
             "Khôi phục mod", System.Windows.MessageBoxButton.YesNo,
@@ -398,7 +392,7 @@ public partial class InstallViewModel : ObservableObject
             return;
         }
         var preview = string.Join("\n• ", currentConflicts.Take(15));
-        var answer = System.Windows.MessageBox.Show(
+        var answer = VHWuWa.App.Services.WahuDialog.Show(
             "CÁCH LY (KHÔNG XÓA VĨNH VIỄN) các file mod đã phát hiện:\n• " + preview
             + (currentConflicts.Count > 15 ? $"\n... và {currentConflicts.Count - 15} mục khác." : "")
             + "\n\nMột số mod có thể không thực sự xung đột. Sao lưu SHA-256 và tạm "
@@ -544,7 +538,7 @@ public partial class InstallViewModel : ObservableObject
         // under the per-game operation lock. No separate confirmation dialog.
         _cts = new CancellationTokenSource();
         Busy = true; Progress = 0; ProgressText = "Bắt đầu...";
-        Summary = r29 ? "Đang ghi đè R29 vào game..." : "Đang cài Việt hóa...";
+        Summary = r29 ? "Đang ghi đè R65 vào game..." : "Đang cài Việt hóa...";
         var progress = new Progress<InstallProgress>(p =>
         {
             Progress = p.Percent;
@@ -567,18 +561,16 @@ public partial class InstallViewModel : ObservableObject
             if (r.Success)
             {
                 Summary = optionsAdjusted
-                    ? "✅ Đã cài R29 tên Anh + bộ font Việt đầy đủ B119 (Hán Việt chưa có cho R29)."
-                    : "✅ Cài xong R29 + bộ font Việt đầy đủ B119! Vào game đặt Text Language = English. Có thể dùng DirectX 11 hoặc 12.";
+                    ? "✅ Đã cài R65 tên Anh + bộ font Việt đầy đủ B119 (Hán Việt chưa có cho R65)."
+                    : "✅ Cài xong R65 + bộ font Việt đầy đủ B119! Vào game đặt Text Language = English. Có thể dùng DirectX 11 hoặc 12.";
                 if (_viet.LastAutoDeletedConflictCount > 0)
-                    Summary += $" Đã tự dọn {_viet.LastAutoDeletedConflictCount} file mod xung đột (có sao lưu).";
+                    Summary += $" Đã tự xóa sạch {_viet.LastAutoDeletedConflictCount} file mod/Việt hóa xung đột.";
             }
             else
             {
                 var error = r.Error?.StartsWith("❌") == true ? r.Error! : "❌ " + r.Error;
-                if (_viet.LastAutoDeletedConflictCount > 0)
-                    error += "\nMod xung đột đã được chuyển khỏi game và lưu bản sao; có thể dùng Khôi phục mod.";
                 Summary = error;
-                System.Windows.MessageBox.Show(
+                VHWuWa.App.Services.WahuDialog.Show(
                     error,
                     "VHWuWa — Không thể cài đặt",
                     System.Windows.MessageBoxButton.OK,
@@ -596,18 +588,8 @@ public partial class InstallViewModel : ObservableObject
         Busy = true; Summary = "Đang gỡ Việt hóa...";
         try
         {
-            var r = await _viet.UninstallAsync(game);
-            if (!r.Success && r.Error?.Contains("xác nhận Xóa luôn", StringComparison.OrdinalIgnoreCase) == true)
-            {
-                var answer = System.Windows.MessageBox.Show(
-                    r.Error + "\n\nBạn có chắc muốn xóa các file này và tiếp tục gỡ Việt hóa?",
-                    "Gỡ và xóa file đã thay đổi", System.Windows.MessageBoxButton.YesNo,
-                    System.Windows.MessageBoxImage.Warning,
-                    System.Windows.MessageBoxResult.No);
-                if (answer == System.Windows.MessageBoxResult.Yes)
-                    r = await _viet.UninstallAsync(game, forceRemoveChangedFiles: true);
-            }
-            Summary = r.Success ? "✅ Đã gỡ Việt hóa và khôi phục file gốc." : (r.Error?.StartsWith("❌") == true ? r.Error : "❌ " + r.Error);
+            var r = await _viet.UninstallAsync(game, forceRemoveChangedFiles: true);
+            Summary = r.Success ? "✅ Đã gỡ Việt hóa và khôi phục trạng thái gốc." : (r.Error?.StartsWith("❌") == true ? r.Error : "❌ " + r.Error);
         }
         finally { Busy = false; Refresh(); }
     }

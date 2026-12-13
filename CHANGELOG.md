@@ -2,6 +2,31 @@
 
 Tất cả các thay đổi đáng chú ý của dự án VHWuWa được ghi lại tại đây theo chuẩn [SemVer](https://semver.org/lang/vi/).
 
+## [3.0.31] - 2026-12-13
+
+- Sửa lỗi **Updater không xác nhận sẵn sàng** khi tự cập nhật từ v3.0.26/v3.0.28 do gói ZIP lớn vượt timeout 10 giây của app cũ.
+- Self-update chuyển sang **bridge nhỏ**: old updater xác nhận ready nhanh, bridge báo health sớm rồi tải/xác minh SHA-256 cho full app, full updater, R65, B119 và font tool.
+- Sửa health-check cuối/rollback; chỉ giữ bản mới khi full app 3.0.31 khởi động khỏe.
+- Dọn đúng các asset R29 public đã chứng minh theo SHA-256; file lạ hoặc đã bị người dùng sửa được giữ nguyên.
+- Tách gói: `VietHoa-WuWa-v3.0.31.zip` dành cho self-update; `VietHoa-WuWa-v3.0.31-full.zip` dành cho cài mới.
+- Giữ R65 FINAL7 / 3.8.17, B119 10-face + Lexend 660; Hán Việt R65 chưa phát hành.
+
+## [3.0.29] - 2026-12-13
+
+- Nâng dữ liệu Việt hóa từ R29 / resource 3.8.13 lên **R65 FINAL7 / resource 3.8.17**.
+- Chuẩn hóa tên người/NPC theo EN canonical nhưng giữ phần mô tả, chức danh và nội dung tiếng Việt.
+- Giữ bộ font B119 10-face + Lexend 660; PAK dịch và Mount font vẫn độc lập để không ghi đè Mount ngôn ngữ gốc.
+- Nhận diện/nâng cấp an toàn từ public v3.0.28/R29; self-update 3.0.28 → 3.0.29 có SHA-256, startup-health và rollback.
+- Hán Việt R65 **chưa phát hành**; app không tự tái sử dụng PAK Hán Việt cũ như một gói R65 hợp lệ.
+- Đồng bộ thông tin phát hành PC v3.0.29 với Android v0.2.0-alpha.36 và cập nhật README/hướng dẫn/Discord/GitHub release notes.
+
+## [3.0.28] - 2026-12-06
+
+- Khôi phục tùy chỉnh ẩn / hiện / đổi tên UID trong mục **UID**.
+- Bổ sung 27 nhãn NPC/nhân vật còn sót tiếng Anh.
+- Đồng bộ với Android v0.2.0-alpha.35.
+- Tiếp tục dùng dữ liệu R29 / 3.8.13 và bộ font B119; đây là public baseline được nâng trực tiếp lên v3.0.29.
+
 ## [3.0.24] - 2026-11-18
 
 - Trang chủ tự điều chỉnh nội dung theo chiều cao và chiều rộng cửa sổ, không cần cuộn xuống để mở game.

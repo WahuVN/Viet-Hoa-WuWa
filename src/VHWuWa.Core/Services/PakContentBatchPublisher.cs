@@ -16,6 +16,7 @@ public static class PakContentBatchPublisher
     {
         "WuWaVH_EN_99_P.pak",
         "WuWaVH_HanViet_99_P.pak",
+        "Vietnamese_R65_99_P.pak",
     };
 
     public sealed record Payload(string FileName, string SourcePath, string ExpectedSha256);

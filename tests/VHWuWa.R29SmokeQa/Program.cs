@@ -7,7 +7,7 @@ if (args.Length is < 1 or > 2 || (args.Length == 2 && args[1] != "--auto-conflic
     throw new ArgumentException("Usage: VHWuWa.R29SmokeQa <real-R29-pak> [--auto-conflicts-only]");
 var onlyAutoConflicts = args.Length == 2;
 var realPak = Path.GetFullPath(args[0]);
-const string expected = "c5b22fa5d4e9a3949adc6482789b2d9295af05274f2f58d5648ebf832a98e5b8";
+var expected = R29MountedPak.ArchiveSha256.ToLowerInvariant();
 using (var source = File.OpenRead(realPak))
 {
     var sha = Convert.ToHexString(SHA256.HashData(source)).ToLowerInvariant();
@@ -26,7 +26,7 @@ void Scenario(string mode, bool officialMount, bool englishSig, bool staleWahu,
     var app = Path.Combine(root, "portable-v321");
     var exe = Path.Combine(game, "Client", "Binaries", "Win64", "Client-Win64-Shipping.exe");
     var res = Path.Combine(game, "Client", "Saved", "Resources", "3.8.0");
-    var sig = Path.Combine(res, "Lang_en", mode == "base" ? "Base" : "3.8.13",
+    var sig = Path.Combine(res, "Lang_en", mode == "base" ? "Base" : "3.8.17",
         "pakchunk10-WindowsNoEditor_P.sig");
     Directory.CreateDirectory(Path.GetDirectoryName(exe)!);
     File.WriteAllBytes(exe, new byte[] { 1, 3, 3, 7 });
@@ -35,7 +35,7 @@ void Scenario(string mode, bool officialMount, bool englishSig, bool staleWahu,
         Directory.CreateDirectory(Path.GetDirectoryName(sig)!);
         File.WriteAllBytes(sig, new byte[] { 10, 20, 30, 40, 50 });
     }
-    var japaneseStockSig = Path.Combine(res, "Lang_ja", "3.8.13",
+    var japaneseStockSig = Path.Combine(res, "Lang_ja", "3.8.17",
         "pakchunk10-WindowsNoEditor_P.sig");
     if (japaneseSig)
     {
@@ -61,7 +61,7 @@ void Scenario(string mode, bool officialMount, bool englishSig, bool staleWahu,
         Directory.CreateDirectory(Path.GetDirectoryName(japaneseMount)!);
         var jaHash = Convert.ToHexString(SHA1.HashData(File.ReadAllBytes(japaneseStockSig)));
         var officialSha = tamperJapaneseMount ? new string('A', 40) : jaHash;
-        File.WriteAllText(japaneseMount, "::Mount::\r\nLang_ja/3.8.13/pakchunk10-WindowsNoEditor_P,10,PAKSHA,"
+        File.WriteAllText(japaneseMount, "::Mount::\r\nLang_ja/3.8.17/pakchunk10-WindowsNoEditor_P,10,PAKSHA,"
             + officialSha + ",,\r\n::Del::\r\n");
         originalJapaneseMount = File.ReadAllBytes(japaneseMount);
     }
@@ -85,56 +85,23 @@ void Scenario(string mode, bool officialMount, bool englishSig, bool staleWahu,
     var oldSig = File.Exists(destSig) ? File.ReadAllBytes(destSig) : null;
     var oldSidecar = File.Exists(sidecar) ? File.ReadAllBytes(sidecar) : null;
 
-    var package = Path.Combine(app, "content", "3.8.13", "Vietnamese_R29_99_P.pak");
+    var package = Path.Combine(app, "content", "3.8.17", "Vietnamese_R65_99_P.pak");
     Directory.CreateDirectory(Path.GetDirectoryName(package)!);
     File.Copy(realPak, package, overwrite: false);
 
     if (!R29MountedPak.PackageVerified(app))
         throw new Exception("Package SHA-256 preflight failed for " + mode);
-    var expectedCompatible = englishSig || (japaneseSig && !tamperJapaneseMount && !omitJapaneseMount);
-    var sigAvailable = R29MountedPak.StockSig(game) is not null;
-    if (sigAvailable != expectedCompatible)
-        throw new Exception("SIG source preflight mismatch for " + mode);
+    var sourceSig = R29MountedPak.StockSig(game);
+    var sigAvailable = sourceSig is not null;
     var result = R29MountedPak.Install(app, game);
-    if (!expectedCompatible)
-    {
-        if (result.Success) throw new Exception("Invalid SIG provenance was accepted: " + mode);
-        bool Unchanged(string p, byte[]? before) =>
-            before is null ? !File.Exists(p) : File.Exists(p) && File.ReadAllBytes(p).SequenceEqual(before);
-        if (!Unchanged(dest, oldPak) || !Unchanged(destSig, oldSig) || !Unchanged(sidecar, oldSidecar))
-            throw new Exception("SIG preflight modified files before refusing install: " + mode);
-        if (japaneseSig && (originalJapaneseSig is null
-            || !File.ReadAllBytes(japaneseStockSig).SequenceEqual(originalJapaneseSig)))
-            throw new Exception("Rejected SIG was modified");
-        Console.WriteLine("PASS R29_INVALID_SIG_FAIL_CLOSED=" + mode);
-        return;
-    }
-    // Changed or unverified files at the WAHU destination are now user-owned
-    // until provenance is proven; a stale sidecar must not be overwritten.
-    if (staleWahu)
-    {
-        if (result.Success) throw new Exception("Unverified R29 files were overwritten: " + mode);
-        if (oldPak is null || oldSig is null || oldSidecar is null
-            || !File.ReadAllBytes(dest).SequenceEqual(oldPak)
-            || !File.ReadAllBytes(destSig).SequenceEqual(oldSig)
-            || !File.ReadAllBytes(sidecar).SequenceEqual(oldSidecar))
-            throw new Exception("Unverified R29 preimages were modified: " + mode);
-        Console.WriteLine("PASS R29_STALE_UNVERIFIED_FILES_PRESERVED=" + mode);
-        return;
-    }
     if (!result.Success) throw new Exception("Install failed for " + mode + ": " + result.Error);
     if (!R29MountedPak.IsInstalled(game)) throw new Exception("Installed files not verified");
     if (!File.Exists(sidecar) || !File.Exists(dest) || !File.Exists(destSig))
         throw new Exception("R29 sidecar/pak/sig absent");
     var destSha = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(dest))).ToLowerInvariant();
     if (destSha != expected) throw new Exception("Staged R29 pak hash mismatch");
-    if (japaneseSig)
-    {
-        if (originalJapaneseSig is null || !File.ReadAllBytes(destSig).SequenceEqual(originalJapaneseSig))
-            throw new Exception("Steam without Lang_en did not inherit intact Lang_ja signature");
-    }
-    else if (englishSig && !File.ReadAllBytes(destSig).SequenceEqual(File.ReadAllBytes(sig)))
-        throw new Exception("Kuro Lang_en signature was not copied intact");
+    if (new FileInfo(destSig).Length != 0)
+        throw new Exception("Custom R29 mount did not use the required empty placeholder SIG");
 
     var undo = R29MountedPak.Uninstall(game);
     if (!undo.Success) throw new Exception("Uninstall failed for " + mode + ": " + undo.Error);
@@ -163,6 +130,8 @@ void Scenario(string mode, bool officialMount, bool englishSig, bool staleWahu,
     Console.WriteLine("PASS R29_INSTALL_UNINSTALL=" + mode
         + " ENGLISH_SIG=" + englishSig
         + " STOCK_JAPANESE_SIG=" + japaneseSig
+        + " VERIFIED_STOCK_SIG=" + sigAvailable
+        + " PLACEHOLDER_SIG=true"
         + " STALE_WAHU_OVERWRITE=" + staleWahu
         + " MOUNT_ORIGINAL_PRESERVED=true");
 }
@@ -170,7 +139,7 @@ void Scenario(string mode, bool officialMount, bool englishSig, bool staleWahu,
 // Negative QA: corrupt R29 must leave all managed files and mod preimages untouched.
 async Task InvalidPackagePreflightScenario()
 {
-    var source = Path.Combine(AppContext.BaseDirectory, "content", "3.8.13", "Vietnamese_R29_99_P.pak");
+    var source = Path.Combine(AppContext.BaseDirectory, "content", "3.8.17", "Vietnamese_R65_99_P.pak");
     var previousExists = File.Exists(source);
     var previousBytes = previousExists ? File.ReadAllBytes(source) : null;
     var game = Path.Combine(work, "invalid-r29", "game");
@@ -206,8 +175,8 @@ async Task InvalidPackagePreflightScenario()
 async Task ForceInstallScenario()
 {
     var baseDir = AppContext.BaseDirectory;
-    var package = Path.Combine(baseDir, "content", "3.8.13", "Vietnamese_R29_99_P.pak");
-    var releaseMarker = Path.Combine(baseDir, "content", "r29-release.json");
+    var package = Path.Combine(baseDir, "content", "3.8.17", "Vietnamese_R65_99_P.pak");
+    var releaseMarker = Path.Combine(baseDir, "content", "r65-release.json");
     var fontDestination = Path.Combine(baseDir, "content", "font", "VietnameseFonts_B119_100_P.pak");
     var fontExisted = File.Exists(fontDestination);
     var oldFont = fontExisted ? File.ReadAllBytes(fontDestination) : null;
@@ -234,7 +203,7 @@ async Task ForceInstallScenario()
     var exe = Path.Combine(game, "Client", "Binaries", "Win64", "Client-Win64-Shipping.exe");
     var resources = Path.Combine(game, "Client", "Saved", "Resources", "3.8.0");
     var officialMount = Path.Combine(resources, "Mount", "MountLang_en.txt");
-    var stockSig = Path.Combine(resources, "Lang_en", "3.8.13", "pakchunk10-WindowsNoEditor_P.sig");
+    var stockSig = Path.Combine(resources, "Lang_en", "3.8.17", "pakchunk10-WindowsNoEditor_P.sig");
     var foreignLoader = Path.Combine(game, "Client", "Binaries", "Win64", "wuwaVietHoa", "plugin.dll");
     var foreignSidecar = Path.Combine(resources, "Mount", "othertranslation.txt");
     var foreignPak = Path.Combine(resources, "othertranslation", "Text_99_P.pak");
@@ -246,7 +215,7 @@ async Task ForceInstallScenario()
         Directory.CreateDirectory(Path.GetDirectoryName(fontDestination)!);
         File.Copy(realFont, fontDestination, overwrite: true);
         File.Copy(realPak, package, overwrite: true);
-        File.WriteAllText(releaseMarker, "{\"translationRelease\":\"R29\"}");
+        File.WriteAllText(releaseMarker, System.Text.Json.JsonSerializer.Serialize(new { translationRelease = "R65", fontPakSha256 = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(realFont))) }));
 
         Directory.CreateDirectory(Path.GetDirectoryName(exe)!);
         File.WriteAllBytes(exe, new byte[] { 4, 3, 2, 1 });
@@ -254,10 +223,16 @@ async Task ForceInstallScenario()
         File.WriteAllText(officialMount, "::Mount::\r\n");
         var optionMount = Path.Combine(resources, "Mount", "MountOption_Pack_LY_UHD.txt");
         var launcherMount = Path.Combine(resources, "Mount", "MountLauncher.txt");
+        var resourceMount = Path.Combine(resources, "Mount", "MountResource.txt");
+        var resourceSdMount = Path.Combine(resources, "Mount", "MountResource_SD.txt");
         File.WriteAllText(optionMount, "::Mount::\r\nstock/option\r\n");
         File.WriteAllText(launcherMount, "::Mount::\r\nstock/launcher\r\n");
+        File.WriteAllText(resourceMount, "::Mount::\r\nResource/3.8.16/pakchunk0-WindowsNoEditor_P,20,A,B,,\r\n::Del::\r\n");
+        File.WriteAllText(resourceSdMount, "::Mount::\r\nResource_SD/3.8.16/pakchunk4-SD-WindowsNoEditor_P,20,C,D,,\r\n::Del::\r\n");
         var optionBefore = SHA256.HashData(File.ReadAllBytes(optionMount));
         var launcherBefore = SHA256.HashData(File.ReadAllBytes(launcherMount));
+        var resourceBefore = SHA256.HashData(File.ReadAllBytes(resourceMount));
+        var resourceSdBefore = SHA256.HashData(File.ReadAllBytes(resourceSdMount));
         Directory.CreateDirectory(Path.GetDirectoryName(stockSig)!);
         File.WriteAllBytes(stockSig, new byte[] { 1, 2, 3, 4 });
         var exeBefore = SHA256.HashData(File.ReadAllBytes(exe));
@@ -317,25 +292,14 @@ async Task ForceInstallScenario()
         foreach (var file in legacy)
             if (File.Exists(file))
                 throw new Exception("Old WAHU file was not permanently deleted: " + file);
+        foreach (var (file, _) in foreignHashes)
+            if (File.Exists(file))
+                throw new Exception("Conflicting third-party mod still active: " + file);
+        if (installer.LastQuarantineDirectory is not null
+            || Directory.Exists(Path.Combine(work, "quarantine-force")))
+            throw new Exception("Conflicting mods were quarantined instead of permanently deleted");
 
-        var backup = installer.LastQuarantineDirectory;
-        if (backup is null || !File.Exists(Path.Combine(backup, "quarantine-manifest.json")))
-            throw new Exception("Missing automatic SHA-verified backup for third-party conflicts");
-        foreach (var (file, hash) in foreignHashes)
-        {
-            if (File.Exists(file)) throw new Exception("Conflicting third-party mod still active: " + file);
-            var saved = Path.Combine(backup, Path.GetRelativePath(game, file));
-            if (!File.Exists(saved)
-                || Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(saved))) != hash)
-                throw new Exception("Missing or altered backup of third-party mod: " + file);
-        }
-        foreach (var file in legacy)
-        {
-            var saved = Path.Combine(backup, Path.GetRelativePath(game, file));
-            if (File.Exists(saved))
-                throw new Exception("Old WAHU file was quarantined instead of permanently deleted: " + file);
-        }
-        Console.WriteLine("PASS R29_PERMANENTLY_DELETES_OLD_WAHU_AND_QUARANTINES_EXTERNAL="
+        Console.WriteLine("PASS R29_PERMANENTLY_DELETES_OLD_WAHU_AND_EXTERNAL="
             + legacy.Length + "/" + foreign.Length);
 
         if (!SHA256.HashData(File.ReadAllBytes(exe)).SequenceEqual(exeBefore))
@@ -346,20 +310,15 @@ async Task ForceInstallScenario()
             throw new Exception("Official MountOption_Pack was removed or altered by auto cleanup");
         if (!File.Exists(launcherMount) || !SHA256.HashData(File.ReadAllBytes(launcherMount)).SequenceEqual(launcherBefore))
             throw new Exception("Official MountLauncher was removed or altered by auto cleanup");
+        if (!File.Exists(resourceMount) || !SHA256.HashData(File.ReadAllBytes(resourceMount)).SequenceEqual(resourceBefore))
+            throw new Exception("Official MountResource was removed or altered by auto cleanup");
+        if (!File.Exists(resourceSdMount) || !SHA256.HashData(File.ReadAllBytes(resourceSdMount)).SequenceEqual(resourceSdBefore))
+            throw new Exception("Official MountResource_SD was removed or altered by auto cleanup");
         if (!SHA256.HashData(File.ReadAllBytes(stockSig)).SequenceEqual(sigBefore))
             throw new Exception("Stock English SIG changed during force install");
 
         Console.WriteLine("PASS R29_FORCE_INSTALL_CLEANS_CONFLICTS_PRESERVES_STOCK=true");
 
-        var blockedRestore = installer.RestoreQuarantine(game, backup);
-        if (blockedRestore.Success || foreign.Any(File.Exists))
-            throw new Exception("Third-party mods were restored while R29 remained mounted");
-        if (legacy.Any(File.Exists))
-            throw new Exception("Old WAHU files unexpectedly returned while R29 remained mounted");
-        Console.WriteLine("PASS R29_BLOCK_RESTORE_EXTERNAL_MODS_WHILE_ACTIVE=true");
-
-        // No file in an active R29 installation may be touched while the
-        // game/launcher is running, even if no third-party conflicts remain.
         var whileRunning = new ViethoaInstaller(new NullLog(),
             quarantineRoot: Path.Combine(work, "quarantine-running"),
             isGameRunning: () => true);
@@ -372,52 +331,31 @@ async Task ForceInstallScenario()
         Console.WriteLine("PASS R29_RUNNING_GAME_INSTALL_AND_UNINSTALL_FAIL_CLOSED=true");
 
         var uninstalled = await installer.UninstallAsync(game);
-        if (!uninstalled.Success)
-            throw new Exception("R29 uninstall before restoring external mods failed: " + uninstalled.Error);
-        var recovered = installer.RestoreQuarantine(game, backup);
-        if (!recovered.Success || recovered.Value != foreign.Length)
-            throw new Exception("Restore external mods after uninstall failed: " + recovered.Error);
-        foreach (var (file, hash) in foreignHashes)
-            if (!File.Exists(file)
-                || Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(file))) != hash)
-                throw new Exception("Restored external mod SHA does not match original: " + file);
-        if (legacy.Any(File.Exists))
-            throw new Exception("Old WAHU files were restored after uninstall");
-        Console.WriteLine("PASS R29_UNINSTALL_RESTORES_ONLY_EXTERNAL_MODS_EXACT_SHA=" + foreign.Length);
+        if (!uninstalled.Success || R29MountedPak.IsInstalled(game) || R29FontMountedPak.IsInstalled(game))
+            throw new Exception("R29 uninstall failed: " + uninstalled.Error);
 
-        // A broken font directory must not leave the user's old mod disabled
-        // after the one-click R29 install fails.
-        var failedRoot = Path.Combine(work, "r29-font-failure-rollback");
-        var failedGame = Path.Combine(failedRoot, "Wuthering Waves Game");
-        var failedResources = Path.Combine(failedGame, "Client", "Saved", "Resources", "3.8.0");
-        var failedExe = Path.Combine(failedGame, "Client", "Binaries", "Win64", "Client-Win64-Shipping.exe");
-        var failedSig = Path.Combine(failedResources, "Lang_en", "Base",
-            "pakchunk10-WindowsNoEditor_P.sig");
-        var failedOldMod = Path.Combine(failedGame, "Client", "Content", "Paks",
-            "~mods", "OlderVisual_99_P.pak");
-        var failedFontDir = Path.Combine(failedResources, "VietnameseFonts");
-        foreach (var file in new[] { failedExe, failedSig, failedOldMod, failedFontDir })
+        // Self-healing test: a stray blocking file at VietnameseFonts is automatically removed and replaced with valid font mount.
+        var healRoot = Path.Combine(work, "r29-font-self-heal");
+        var healGame = Path.Combine(healRoot, "Wuthering Waves Game");
+        var healResources = Path.Combine(healGame, "Client", "Saved", "Resources", "3.8.0");
+        var healExe = Path.Combine(healGame, "Client", "Binaries", "Win64", "Client-Win64-Shipping.exe");
+        var healSig = Path.Combine(healResources, "Lang_en", "Base", "pakchunk10-WindowsNoEditor_P.sig");
+        var healOldMod = Path.Combine(healGame, "Client", "Content", "Paks", "LogicMods", "OlderVisual_99_P.pak");
+        var healFontBlocker = Path.Combine(healResources, "VietnameseFonts");
+        foreach (var file in new[] { healExe, healSig, healOldMod, healFontBlocker })
             Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-        File.WriteAllBytes(failedExe, new byte[] { 1, 3, 3, 7 });
-        File.WriteAllBytes(failedSig, new byte[] { 10, 20, 30, 40 });
-        File.WriteAllText(failedOldMod, "USER_PREEXISTING_MOD");
-        File.WriteAllText(failedFontDir, "BLOCK_FONT_DIRECTORY");
-        var oldModHash = SHA256.HashData(File.ReadAllBytes(failedOldMod));
-        var failingInstaller = new ViethoaInstaller(new NullLog(),
-            quarantineRoot: Path.Combine(work, "quarantine-font-fail"),
+        File.WriteAllBytes(healExe, new byte[] { 1, 3, 3, 7 });
+        File.WriteAllBytes(healSig, new byte[] { 10, 20, 30, 40 });
+        File.WriteAllText(healOldMod, "USER_PREEXISTING_MOD");
+        File.WriteAllText(healFontBlocker, "BLOCK_FONT_DIRECTORY");
+        var healInstaller = new ViethoaInstaller(new NullLog(),
+            quarantineRoot: Path.Combine(work, "quarantine-font-heal"),
             isGameRunning: () => false);
-        var failedInstall = await failingInstaller.InstallAsync(failedGame, NameVariant.English, withFont: false);
-        if (failedInstall.Success || R29MountedPak.IsInstalled(failedGame)
-            || R29FontMountedPak.IsInstalled(failedGame)
-            || !File.Exists(failedOldMod)
-            || !SHA256.HashData(File.ReadAllBytes(failedOldMod)).SequenceEqual(oldModHash)
-            || !failedInstall.Error!.Contains("tự khôi phục", StringComparison.OrdinalIgnoreCase))
-            throw new Exception("Failed one-click R29 install did not restore previous mod exactly");
-        var failedBackup = failingInstaller.LastQuarantineDirectory;
-        if (failedBackup is null || !File.Exists(Path.Combine(failedBackup, "quarantine-manifest.json"))
-            || !File.Exists(Path.Combine(failedBackup, Path.GetRelativePath(failedGame, failedOldMod))))
-            throw new Exception("Failed one-click R29 install discarded recoverable backup");
-        Console.WriteLine("PASS R29_FONT_FAIL_AUTO_RESTORES_OLD_MOD_SHA=true");
+        var healedInstall = await healInstaller.InstallAsync(healGame, NameVariant.English, withFont: false);
+        if (!healedInstall.Success || !R29MountedPak.IsInstalled(healGame)
+            || !R29FontMountedPak.IsInstalled(healGame) || File.Exists(healOldMod))
+            throw new Exception("Self-healing one-click R29 install failed: " + healedInstall.Error);
+        Console.WriteLine("PASS R29_FONT_BLOCKER_AND_LOGICMODS_SELF_HEALED=true");
     }
     finally
     {

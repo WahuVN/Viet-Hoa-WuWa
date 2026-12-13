@@ -1,69 +1,97 @@
 #!/usr/bin/env python3
-"""Generate a real static font instance from a variable OpenType/TrueType font.
-Usage: font-weight-instance.py SOURCE OUTPUT WEIGHT
-Requires fontTools (Apache/MIT licensed package). Preserves Vietnamese glyphs.
-"""
+"""Offline static font compiler and real-ink verifier for R29."""
 import os
 import sys
 import tempfile
+import unicodedata
+import shutil
 from fontTools.ttLib import TTFont
 from fontTools.varLib.instancer import instantiateVariableFont
+from fontTools.pens.boundsPen import BoundsPen
+
+def required_chars():
+    chars=set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789đĐ")
+    for c in "aăâeêioôơuưyAĂÂEÊIOÔƠUƯY":
+        for tone in ("", "\u0300", "\u0301", "\u0303", "\u0309", "\u0323"):
+            chars.update(unicodedata.normalize("NFC", c+tone))
+    return chars
+
+def verify(font):
+    if "fvar" in font:
+        raise ValueError("Font is still variable")
+    order=font.getGlyphOrder()
+    if font["maxp"].numGlyphs != len(order) or len(font["hmtx"].metrics) != len(order):
+        raise ValueError("Inconsistent glyph metrics")
+    if "vmtx" in font and len(font["vmtx"].metrics) != len(order):
+        raise ValueError("Inconsistent vertical glyph metrics")
+    cmap=font.getBestCmap() or {}
+    glyphs=font.getGlyphSet()
+    for c in sorted(required_chars()):
+        name=cmap.get(ord(c))
+        if not name or name==".notdef":
+            raise ValueError("Missing glyph U+%04X" % ord(c))
+        pen=BoundsPen(glyphs)
+        glyphs[name].draw(pen)
+        b=pen.bounds
+        if b is None or b[0]>=b[2] or b[1]>=b[3]:
+            raise ValueError("Empty glyph U+%04X" % ord(c))
 
 def main():
-    if len(sys.argv) != 4:
-        raise SystemExit("Usage: font-weight-instance.py INPUT OUTPUT WEIGHT")
-    source, dest, weight_text = sys.argv[1:]
-    weight = int(weight_text)
-    if not 100 <= weight <= 900:
-        raise ValueError("Weight must be between 100 and 900")
-    font = TTFont(source, recalcBBoxes=True, recalcTimestamp=False)
-    try:
-        axes = {axis.axisTag: axis for axis in font["fvar"].axes} if "fvar" in font else {}
-        if "wght" not in axes:
-            raise ValueError("Font này không có trục wght; hãy chọn đúng biến thể font tĩnh")
-        axis = axes["wght"]
-        if not axis.minValue <= weight <= axis.maxValue:
-            raise ValueError(f"Weight {weight} ngoài khoảng {axis.minValue:g}–{axis.maxValue:g}")
-        # Instantiate all variations at their defaults except wght. This creates a
-        # deterministic, non-variable TTF/OTF suitable for the game's raw font loader.
-        instance = instantiateVariableFont(font, {"wght": float(weight)}, inplace=True, optimize=True)
-        if "OS/2" in instance:
-            instance["OS/2"].usWeightClass = weight
-        if "name" in instance:
-            for record in instance["name"].names:
-                if record.nameID == 2:
-                    record.string = ("Regular" if weight == 400 else "Weight " + str(weight)).encode(
-                        "utf-16-be" if record.isUnicode() else "ascii")
-        # Vietnamese coverage must be checked before a weight is accepted.
-        required = "Người Lữ Hành đã thức tỉnh sức mạnh. Phần thưởng quý giá. ắằẳẵặấầẩẫậữựỡợ"
-        cmap = instance.getBestCmap() or {}
-        missing = sorted({c for c in required if not c.isspace() and ord(c) not in cmap})
-        if missing:
-            raise ValueError("Font thiếu ký tự tiếng Việt: " + "".join(missing))
-        os.makedirs(os.path.dirname(os.path.abspath(dest)), exist_ok=True)
-        fd, tmp = tempfile.mkstemp(prefix="font-instance-", suffix=".ttf", dir=os.path.dirname(os.path.abspath(dest)))
+    args=sys.argv[1:]
+    if len(args)==2 and args[0]=="--verify":
+        with TTFont(args[1]) as f:
+            verify(f)
+        print("OK static, real ink: %d chars" % len(required_chars()))
+        return
+    if len(args)!=3:
+        raise ValueError("INPUT OUTPUT WEIGHT or --prepare INPUT OUTPUT")
+    prepare=args[0]=="--prepare"
+    if prepare:
+        source,dest=args[1:]
+        weight=None
+    else:
+        source,dest,weight_text=args
+        weight=int(weight_text)
+    if os.path.abspath(source)==os.path.abspath(dest):
+        raise ValueError("Input and output must differ")
+    with TTFont(source,recalcBBoxes=True,recalcTimestamp=False) as font:
+        axes={axis.axisTag:axis for axis in font["fvar"].axes} if "fvar" in font else {}
+        if weight is not None:
+            if "wght" not in axes or not axes["wght"].minValue<=weight<=axes["wght"].maxValue:
+                raise ValueError("Weight outside source axis")
+        if axes:
+            pins={tag:float(axis.defaultValue) for tag,axis in axes.items()}
+            if weight is not None:
+                pins["wght"]=float(weight)
+            instantiateVariableFont(font,pins,inplace=True,optimize=True)
+            if "OS/2" in font and "wght" in pins:
+                font["OS/2"].usWeightClass=round(pins["wght"])
+            if weight is not None and "name" in font:
+                for record in font["name"].names:
+                    if record.nameID==2:
+                        record.string=("Regular" if weight==400 else "Weight "+str(weight)).encode("utf-16-be" if record.isUnicode() else "ascii")
+        verify(font)
+        os.makedirs(os.path.dirname(os.path.abspath(dest)),exist_ok=True)
+        fd,tmp=tempfile.mkstemp(prefix="font-instance-",suffix=".font",dir=os.path.dirname(os.path.abspath(dest)))
         os.close(fd)
         try:
-            instance.save(tmp)
-            verify = TTFont(tmp)
-            try:
-                if "fvar" in verify:
-                    raise ValueError("Kết quả chưa phải font tĩnh")
-                if "OS/2" in verify and verify["OS/2"].usWeightClass != weight:
-                    raise ValueError("Weight trong font đầu ra không đúng")
-            finally:
-                verify.close()
-            os.replace(tmp, dest)
+            if axes:
+                font.save(tmp)
+            else:
+                shutil.copyfile(source,tmp)
+            with TTFont(tmp) as check:
+                verify(check)
+                if weight is not None and check["OS/2"].usWeightClass!=weight:
+                    raise ValueError("Incorrect instance weight")
+            os.replace(tmp,dest)
         finally:
             if os.path.exists(tmp):
                 os.unlink(tmp)
-        print(f"OK: {dest} (wght={weight})")
-    finally:
-        font.close()
+    print("OK: %d verified glyphs, static instance" % len(required_chars()))
 
-if __name__ == "__main__":
+if __name__=="__main__":
     try:
         main()
     except Exception as exc:
-        print(f"ERROR: {exc}", file=sys.stderr)
+        print("ERROR: "+str(exc),file=sys.stderr)
         sys.exit(1)

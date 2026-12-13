@@ -15,7 +15,7 @@ public sealed class GameLaunchService : IGameLaunchService
     public string GetExecutablePath(string gamePath) => Path.Combine(
         gamePath ?? string.Empty, "Client", "Binaries", "Win64", "Client-Win64-Shipping.exe");
 
-    public string GetOfficialLauncherPath(string gamePath)
+    public string GetOfficialLauncherPath(string gamePath, bool includeStandardInstall = true)
     {
         var root = (gamePath ?? string.Empty).TrimEnd(
             Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
@@ -38,8 +38,58 @@ public sealed class GameLaunchService : IGameLaunchService
         if (File.Exists(localLauncher))
             return localLauncher;
 
-        // Legacy fallback for older layouts only.
-        return Path.Combine(root, "Wuthering Waves.exe");
+        // The current Kuro launcher allows the game payload to live on a different drive.
+        // In that layout the selected game root can be D:\\...\\Wuthering Waves Game while
+        // the signed launcher remains under C:\\Program Files\\Wuthering Waves. Prefer that
+        // verified launcher over the metadata-less in-game Wuthering Waves.exe wrapper.
+        if (includeStandardInstall)
+            foreach (var candidate in StandardKuroLauncherCandidates())
+                if (IsVerifiedKuroLauncher(candidate))
+                    return candidate;
+
+        // Legacy wrapper only when no verified Kuro launcher is available. Current 3.8 builds
+        // can reject this wrapper with "Use launcher to start game!", so it must not outrank Kuro.
+        var legacyWrapper = Path.Combine(root, "Wuthering Waves.exe");
+        if (File.Exists(legacyWrapper))
+            return legacyWrapper;
+
+        // Do not fabricate a wrapper path: normal-mode Launch() must never fall through to raw
+        // Client-Win64-Shipping on modern Kuro builds.
+        return string.Empty;
+    }
+
+    private static IEnumerable<string> StandardKuroLauncherCandidates()
+    {
+        var roots = new[]
+        {
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
+            Environment.GetEnvironmentVariable("ProgramW6432") ?? string.Empty
+        };
+        return roots
+            .Where(r => !string.IsNullOrWhiteSpace(r))
+            .Select(r => Path.Combine(r, "Wuthering Waves", "launcher.exe"))
+            .Distinct(StringComparer.OrdinalIgnoreCase);
+    }
+
+    private static bool IsVerifiedKuroLauncher(string candidate)
+    {
+        try
+        {
+            if (!File.Exists(candidate)) return false;
+            var info = FileVersionInfo.GetVersionInfo(candidate);
+            var product = info.ProductName ?? string.Empty;
+            var description = info.FileDescription ?? string.Empty;
+            var company = info.CompanyName ?? string.Empty;
+            return (product.Equals("Wuthering Waves", StringComparison.OrdinalIgnoreCase)
+                    || description.Equals("Wuthering Waves", StringComparison.OrdinalIgnoreCase))
+                   && company.Contains("Kuro", StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
+                                   or ArgumentException or NotSupportedException)
+        {
+            return false;
+        }
     }
 
     // Steam requires its own client protocol; direct Client-Win64-Shipping can
@@ -128,6 +178,12 @@ public sealed class GameLaunchService : IGameLaunchService
                 _log.Info("LaunchGame", "Đã gửi yêu cầu mở game qua Steam.");
                 return Result.Ok();
             }
+
+            // Current Kuro builds explicitly reject raw Client-Win64-Shipping launches with
+            // "Use launcher to start game!". Normal mode therefore fails closed if no official
+            // launcher/wrapper can be verified instead of launching a client we know will crash.
+            if (!forceCSharpEnvironment && launchIsClient)
+                return Result.Fail("Không tìm thấy launcher Wuthering Waves chính thức. Hãy mở game bằng Kuro launcher hoặc chọn lại thư mục game.");
 
             ProcessStartInfo startInfo;
             var helperExe = Environment.ProcessPath;

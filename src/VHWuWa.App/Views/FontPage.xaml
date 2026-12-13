@@ -4,86 +4,133 @@
              xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
              Background="{DynamicResource Wahu.PageBackground}">
     <ScrollViewer VerticalScrollBarVisibility="Auto">
-        <StackPanel Margin="24,50,24,22">
-            <Grid Margin="0,0,0,14">
+        <StackPanel Margin="24,36,24,20" MaxWidth="1060">
+            <!-- Header -->
+            <Grid Margin="0,0,0,12">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <StackPanel>
-                    <TextBlock Text="Font game" FontFamily="{StaticResource WahuHeadingFontFamily}" FontSize="25" FontWeight="SemiBold" />
-                    <TextBlock Text="Chọn và thử font trong game"
+                    <TextBlock Text="Font game" FontFamily="{StaticResource WahuHeadingFontFamily}" FontSize="28" FontWeight="SemiBold" />
+                    <TextBlock Text="Chọn từ thư viện có sẵn hoặc tệp font trên máy (.ttf, .otf, .ttc) và áp dụng 1 chạm"
                                Opacity="0.86" FontSize="13" Margin="0,3,0,0" />
                 </StackPanel>
-                <Border Grid.Column="1" Background="{DynamicResource Wahu.TableSurface}" CornerRadius="9" Padding="10,5" VerticalAlignment="Top">
-                    <TextBlock Text="{Binding CurrentFont}"
-                               Foreground="{DynamicResource Wahu.Muted}" FontWeight="SemiBold" FontSize="12" />
+                <Border Grid.Column="1" Background="{DynamicResource Wahu.TableSurface}" BorderBrush="{DynamicResource Wahu.Border}" BorderThickness="1" CornerRadius="9" Padding="12,6" MaxWidth="340" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="Đang dùng: " Opacity="0.72" FontSize="12.5" />
+                        <TextBlock Text="{Binding CurrentFont}" FontWeight="SemiBold" FontSize="12.5" Foreground="{DynamicResource Wahu.Text}" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
                 </Border>
             </Grid>
 
             <ProgressBar IsIndeterminate="True" Height="4"
                          Visibility="{Binding Busy, Converter={StaticResource BoolToVis}}" Margin="0,0,0,8" />
 
-            <ui:Card Background="{DynamicResource Wahu.Surface}" BorderBrush="{DynamicResource Wahu.Border}" BorderThickness="1" Padding="14" Margin="0,0,0,10">
+            <!-- Card 1: Top Action Bar (Always visible, unified 1-click Apply + Restore + Remove) -->
+            <Border Background="{DynamicResource Wahu.Surface}" BorderBrush="{DynamicResource Wahu.Border}" BorderThickness="1" Padding="13,11" Margin="0,0,0,10" CornerRadius="10">
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <StackPanel VerticalAlignment="Center">
-                        <TextBlock Text="Font đang dùng" FontWeight="SemiBold" FontSize="15" />
-                        <TextBlock Text="{Binding Message}" TextWrapping="NoWrap" Opacity="0.84" FontSize="13"
-                                   Margin="0,3,12,0" TextTrimming="CharacterEllipsis"
-                                   ToolTip="{Binding Message}" />
+                    <StackPanel VerticalAlignment="Center" Margin="0,0,14,0">
+                        <TextBlock Text="{Binding SelectedFontSummary}" FontWeight="SemiBold" FontSize="15" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding Message}" TextWrapping="Wrap" Opacity="0.88" FontSize="13"
+                                   Margin="0,4,0,0" ToolTip="{Binding Message}" />
                     </StackPanel>
                     <WrapPanel Grid.Column="1" VerticalAlignment="Center">
-                        <Button Style="{StaticResource Wahu.PrimaryButton}" Content="Áp dụng" Command="{Binding ApplyCommand}" IsEnabled="{Binding CanApplyToGame}" Margin="0,0,8,0" Padding="10,6" />
-                        <Button Style="{StaticResource WahuStandardButtonStyle}" Content="Khôi phục" Command="{Binding RestoreCommand}" IsEnabled="{Binding CanApplyToGame}" Padding="10,6" />
+                        <Button Style="{StaticResource Wahu.PrimaryButton}" Content="{Binding PrimaryApplyText}"
+                                Command="{Binding ApplySelectedFontCommand}" IsEnabled="{Binding CanApplySelectedFont}"
+                                Margin="0,0,8,0" Padding="14,7" FontWeight="SemiBold" />
+                        <Button Style="{StaticResource WahuStandardButtonStyle}" Content="Khôi phục chuẩn (B119)"
+                                Command="{Binding RestoreCommand}" IsEnabled="{Binding CanApplyToGame}"
+                                ToolTip="Khôi phục về bộ font tiếng Việt mặc định Lexend 660 · B119"
+                                Margin="0,0,8,0" Padding="11,7" />
+                        <Button Style="{StaticResource WahuStandardButtonStyle}" Content="Gỡ font"
+                                Command="{Binding RemoveFontCommand}" IsEnabled="{Binding CanApplyToGame}"
+                                ToolTip="Gỡ gói font Việt hóa, quay về font gốc mặc định của Wuthering Waves"
+                                Padding="10,7" />
                     </WrapPanel>
                 </Grid>
-            </ui:Card>
+            </Border>
 
-            <ui:Card Background="{DynamicResource Wahu.Surface}" BorderBrush="{DynamicResource Wahu.Border}" BorderThickness="1" Padding="14" Margin="0,0,0,10">
+            <!-- Card 2: Choose Font Source (Library OR Custom File side by side) -->
+            <Border Background="{DynamicResource Wahu.Surface}" BorderBrush="{DynamicResource Wahu.Border}" BorderThickness="1" Padding="13,12" Margin="0,0,0,10" CornerRadius="10">
                 <StackPanel>
                     <Grid Margin="0,0,0,10">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <StackPanel>
-                            <TextBlock Text="Thư viện font" FontWeight="SemiBold" FontSize="15" />
-                            <TextBlock Text="{Binding LibraryMessage}" Opacity="0.86" FontSize="13" Margin="0,2,0,0" />
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="1. Chọn bộ font" FontWeight="SemiBold" FontSize="15" />
+                            <TextBlock TextWrapping="Wrap" Text="{Binding LibraryMessage}" Opacity="0.84" FontSize="12.5" Margin="0,2,0,0" />
                         </StackPanel>
-                        <TextBlock Grid.Column="1" Text="Chọn font"
-                                   Opacity="0.72" FontSize="12" VerticalAlignment="Center" />
+                        <WrapPanel Grid.Column="1" VerticalAlignment="Center">
+                            <Button Style="{StaticResource WahuStandardButtonStyle}" Content="Chọn tệp font từ máy (.ttf / .otf / .ttc)…"
+                                    Command="{Binding BrowseCustomFontCommand}" IsEnabled="{Binding CanEditFont}"
+                                    Padding="11,6" />
+                        </WrapPanel>
                     </Grid>
 
+                    <!-- Active Custom Font Banner (when user picked a file from PC) -->
+                    <Border Background="{DynamicResource Wahu.TableSurface}" BorderBrush="{DynamicResource Wahu.Border}" BorderThickness="1"
+                            CornerRadius="8" Padding="11,8" Margin="0,0,0,10"
+                            Visibility="{Binding HasCustomFontSelected, Converter={StaticResource BoolToVis}}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="Đang chọn tệp từ máy: " Opacity="0.8" FontSize="13" />
+                                <TextBlock Text="{Binding CustomFontName}" FontWeight="SemiBold" FontSize="13" />
+                            </StackPanel>
+                            <WrapPanel Grid.Column="1" VerticalAlignment="Center">
+                                <Button Style="{StaticResource Wahu.PrimaryButton}" Content="Áp dụng tệp này vào game"
+                                        Command="{Binding ApplySelectedFontCommand}" IsEnabled="{Binding CanApplySelectedFont}"
+                                        Margin="0,0,8,0" Padding="12,5" />
+                                <Button Style="{StaticResource WahuStandardButtonStyle}" Content="Quay lại thư viện"
+                                        Command="{Binding UseLibraryFontCommand}" IsEnabled="{Binding CanEditFont}"
+                                        Padding="10,5" />
+                            </WrapPanel>
+                        </Grid>
+                    </Border>
+
+                    <!-- Builtin Library Selector Row -->
                     <Grid>
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="180" />
+                            <ColumnDefinition Width="200" />
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <ui:TextBox Background="{DynamicResource Wahu.InputBrush}" BorderBrush="{DynamicResource Wahu.Border}" Foreground="{DynamicResource Wahu.Text}" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
-                                    PlaceholderText="Tìm font…" Margin="0,0,8,0" />
-                        <ComboBox Style="{StaticResource Wahu.Dropdown}" Grid.Column="1" ItemsSource="{Binding Library}" SelectedItem="{Binding SelectedLibraryFont}" Margin="0,0,8,0" Padding="8,5">
-                            <ComboBox.ItemTemplate><DataTemplate>
-                                <TextBlock Text="{Binding Display}" Foreground="{DynamicResource Wahu.Text}" TextTrimming="CharacterEllipsis" />
-                            </DataTemplate></ComboBox.ItemTemplate>
+                        <ui:TextBox Background="{DynamicResource Wahu.InputBrush}" BorderBrush="{DynamicResource Wahu.Border}" Foreground="{DynamicResource Wahu.Text}"
+                                    Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
+                                    IsEnabled="{Binding CanEditFont}" PlaceholderText="Tìm nhanh tên font…" Margin="0,0,8,0" />
+                        <ComboBox Style="{StaticResource Wahu.Dropdown}" Grid.Column="1" IsEnabled="{Binding CanEditFont}"
+                                  ItemsSource="{Binding Library}" SelectedItem="{Binding SelectedLibraryFont}" Margin="0,0,8,0" Padding="8,5">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding Display}" Foreground="{DynamicResource Wahu.Text}" TextTrimming="CharacterEllipsis" />
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
                         </ComboBox>
-                        <WrapPanel Grid.Column="2">
+                        <WrapPanel Grid.Column="2" VerticalAlignment="Center">
                             <Button Style="{StaticResource Wahu.PrimaryButton}" Content="{Binding ApplyButtonText}"
-                                       Command="{Binding ApplyLibraryFontCommand}" IsEnabled="{Binding CanApplyToGame}" Margin="0,0,7,0" Padding="12,6" />
-                            <Button Style="{StaticResource WahuStandardButtonStyle}" Content="{Binding DownloadButtonText}" Command="{Binding DownloadFontOnlyCommand}"
+                                    Command="{Binding ApplySelectedFontCommand}" IsEnabled="{Binding CanApplyLibraryFont}"
+                                    Margin="0,0,6,0" Padding="14,6" />
+                            <Button Style="{StaticResource WahuStandardButtonStyle}" Content="{Binding DownloadButtonText}"
+                                    Command="{Binding DownloadFontOnlyCommand}"
                                     Visibility="{Binding ShowDownloadButton, Converter={StaticResource BoolToVis}}"
-                                    Margin="0,0,7,0" Padding="10,6" />
-                            <Button Style="{StaticResource WahuStandardButtonStyle}" Content="Gỡ" Command="{Binding RemoveFontCommand}" IsEnabled="{Binding CanApplyToGame}" Padding="10,6" />
+                                    Padding="10,6" />
                         </WrapPanel>
                     </Grid>
                 </StackPanel>
-            </ui:Card>
+            </Border>
 
-            <ui:Card Background="{DynamicResource Wahu.Surface}" BorderBrush="{DynamicResource Wahu.Border}" BorderThickness="1" Padding="14" Margin="0,0,0,10">
+            <!-- Card 3: Font Weight Control -->
+            <Border Background="{DynamicResource Wahu.Surface}" BorderBrush="{DynamicResource Wahu.Border}" BorderThickness="1" Padding="13,11" Margin="0,0,0,10" CornerRadius="10">
                 <StackPanel>
                     <Grid Margin="0,0,0,8">
                         <Grid.ColumnDefinitions>
@@ -91,24 +138,38 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <TextBlock Text="Độ đậm font game" FontWeight="SemiBold" FontSize="15"
-                                       VerticalAlignment="Center" />
-                            <Button Style="{StaticResource WahuStandardButtonStyle}" Content="Chọn font chỉnh được" Command="{Binding SelectVariableFontCommand}"
+                            <TextBlock Text="2. Độ đậm nét chữ" FontWeight="SemiBold" FontSize="15" VerticalAlignment="Center" />
+                            <Button Style="{StaticResource WahuStandardButtonStyle}" Content="Chọn Lexend Variable"
+                                    Command="{Binding SelectVariableFontCommand}" IsEnabled="{Binding CanEditFont}"
                                     Margin="12,0,0,0" Padding="9,4" FontSize="12" />
                         </StackPanel>
-                        <TextBlock Grid.Column="1" Text="{Binding WeightLabel}" Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                        <TextBlock Grid.Column="1" Text="{Binding WeightLabel}" Foreground="{DynamicResource Wahu.Text}"
                                    FontWeight="SemiBold" FontSize="15" />
                     </Grid>
-                    <Slider Minimum="{Binding MinimumFontWeight}" Maximum="{Binding MaximumFontWeight}"
-                            Value="{Binding FontWeight, Mode=TwoWay}" TickFrequency="25"
-                            IsSnapToTickEnabled="True" IsEnabled="{Binding CanAdjustFontWeight}"
-                            VerticalAlignment="Center" Margin="2,0,2,8"
-                            ToolTip="Chỉnh 100–900 với font biến thiên; chọn Lexend để sử dụng" />
-                    <TextBlock Text="{Binding WeightHelp}" FontSize="12" Opacity="0.84" TextWrapping="Wrap" />
+                    <Grid Margin="0,1,0,8" MaxWidth="740" HorizontalAlignment="Left" Width="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=StackPanel}}" IsEnabled="{Binding CanEditFont}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="38"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="38"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <Button Content="−" Command="{Binding DecreaseFontWeightCommand}" IsEnabled="{Binding CanAdjustFontWeight}" Style="{StaticResource WahuStandardButtonStyle}" Padding="4,4"/>
+                        <Slider Grid.Column="1" Minimum="{Binding MinimumFontWeight}" Maximum="{Binding MaximumFontWeight}"
+                                Value="{Binding FontWeight, Mode=TwoWay}" TickFrequency="1" SmallChange="1" LargeChange="25" IsMoveToPointEnabled="True"
+                                IsSnapToTickEnabled="True" IsEnabled="{Binding CanAdjustFontWeight}"
+                                VerticalAlignment="Center" Margin="12,0"
+                                ToolTip="Chỉnh chính xác độ đậm cho font biến thiên" />
+                        <Button Grid.Column="2" Content="+" Command="{Binding IncreaseFontWeightCommand}" IsEnabled="{Binding CanAdjustFontWeight}" Style="{StaticResource WahuStandardButtonStyle}" Padding="4,4"/>
+                        <Button Grid.Column="3" Content="{Binding WeightResetLabel}" ToolTip="Về độ đậm mặc định của font"
+                                Command="{Binding ResetFontWeightCommand}" IsEnabled="{Binding CanAdjustFontWeight}"
+                                Style="{StaticResource WahuStandardButtonStyle}" Margin="8,0,0,0" Padding="12,4"/>
+                    </Grid>
+                    <TextBlock Text="{Binding WeightHelp}" FontSize="12.5" Opacity="0.88" TextWrapping="Wrap" />
                 </StackPanel>
-            </ui:Card>
+            </Border>
 
-            <ui:Card Background="{DynamicResource Wahu.Surface}" BorderBrush="{DynamicResource Wahu.Border}" BorderThickness="1" Padding="14">
+            <!-- Card 4: Live Vietnamese Preview -->
+            <Border Background="{DynamicResource Wahu.Surface}" BorderBrush="{DynamicResource Wahu.Border}" BorderThickness="1" Padding="13,12" CornerRadius="10">
                 <StackPanel>
                     <Grid Margin="0,0,0,10">
                         <Grid.ColumnDefinitions>
@@ -116,27 +177,29 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <StackPanel>
-                            <TextBlock Text="Xem trước font game" FontWeight="SemiBold" FontSize="15" />
-                            <TextBlock Text="Kiểm tra tiếng Việt trước khi áp dụng."
-                                       Opacity="0.86" FontSize="13" Margin="0,2,0,0" />
+                            <TextBlock Text="3. Xem trước tiếng Việt" FontWeight="SemiBold" FontSize="15" />
+                            <TextBlock Text="Kiểm tra dấu tiếng Việt trước khi cài (thanh cỡ chữ bên dưới chỉ để phóng to xem thử)."
+                                       Opacity="0.84" FontSize="12.5" Margin="0,2,0,0" />
                         </StackPanel>
                         <WrapPanel Grid.Column="1" VerticalAlignment="Center">
-                            <Button Style="{StaticResource WahuStandardButtonStyle}" Content="Chọn từ máy" Command="{Binding PreviewFontCommand}" Margin="0,0,7,0" Padding="10,6" />
-                            <Button Style="{StaticResource WahuStandardButtonStyle}" Content="Xem lớn" Click="OpenLargePreview_Click" Margin="0,0,7,0" Padding="10,6" />
-                            <Button Style="{StaticResource Wahu.PrimaryButton}" Content="Áp dụng font" Command="{Binding ApplyCustomFontCommand}" IsEnabled="{Binding CanApplyToGame}"
-                                       Visibility="{Binding HasCustomFontSelected, Converter={StaticResource BoolToVis}}" Padding="10,6" />
+                            <Button Style="{StaticResource WahuStandardButtonStyle}" Content="Phóng to xem trước" Click="OpenLargePreview_Click" Margin="0,0,8,0" Padding="10,6" />
+                            <Button Style="{StaticResource Wahu.PrimaryButton}" Content="{Binding PrimaryApplyText}"
+                                    Command="{Binding ApplySelectedFontCommand}" IsEnabled="{Binding CanApplySelectedFont}" Padding="13,6" />
                         </WrapPanel>
                     </Grid>
 
                     <Grid Margin="0,0,0,10">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="12" />
-                            <ColumnDefinition Width="280" />
+                            <ColumnDefinition Width="14" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="260" />
                         </Grid.ColumnDefinitions>
-                        <ui:TextBox Background="{DynamicResource Wahu.InputBrush}" BorderBrush="{DynamicResource Wahu.Border}" Foreground="{DynamicResource Wahu.Text}" Text="{Binding SampleText, UpdateSourceTrigger=PropertyChanged}"
-                                    PlaceholderText="Nhập nội dung muốn thử…" />
-                        <Grid Grid.Column="2">
+                        <ui:TextBox Background="{DynamicResource Wahu.InputBrush}" BorderBrush="{DynamicResource Wahu.Border}" Foreground="{DynamicResource Wahu.Text}"
+                                    Text="{Binding SampleText, UpdateSourceTrigger=PropertyChanged}"
+                                    PlaceholderText="Nhập câu tiếng Việt muốn thử…" />
+                        <TextBlock Grid.Column="2" Text="Cỡ xem thử:" VerticalAlignment="Center" Opacity="0.78" FontSize="12.5" Margin="0,0,8,0" />
+                        <Grid Grid.Column="3">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
@@ -144,27 +207,27 @@
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <Button Style="{StaticResource WahuStandardButtonStyle}" Content="−" Command="{Binding DecreasePreviewSizeCommand}" Width="30" Padding="0,4" />
-                            <Slider Grid.Column="1" Minimum="12" Maximum="72" TickFrequency="2"
+                            <Slider Grid.Column="1" Minimum="12" Maximum="72" TickFrequency="1" SmallChange="1" LargeChange="4" IsMoveToPointEnabled="True"
                                     IsSnapToTickEnabled="True" Value="{Binding PreviewFontSize, Mode=TwoWay}"
-                                    Margin="8,0" VerticalAlignment="Center" ToolTip="Cỡ chữ xem trước" />
+                                    Margin="8,0" VerticalAlignment="Center" ToolTip="Phóng to / thu nhỏ ảnh xem thử" />
                             <Button Style="{StaticResource WahuStandardButtonStyle}" Grid.Column="2" Content="+" Command="{Binding IncreasePreviewSizeCommand}" Width="30" Padding="0,4" />
                             <Button Style="{StaticResource WahuStandardButtonStyle}" Grid.Column="3" Content="{Binding PreviewFontSizeLabel}" Command="{Binding ResetPreviewSizeCommand}"
-                                    ToolTip="Đặt lại 30 px" MinWidth="54" Margin="7,0,0,0" Padding="6,4" />
+                                    ToolTip="Đặt lại cỡ xem thử 30 px" MinWidth="54" Margin="7,0,0,0" Padding="6,4" />
                         </Grid>
                     </Grid>
 
                     <Border Background="{DynamicResource Wahu.InputBrush}" BorderBrush="{DynamicResource Wahu.Border}" BorderThickness="1"
-                            CornerRadius="9" Padding="12" MinHeight="230" Height="270">
-                        <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-                            <Image Source="{Binding PreviewImage}" Stretch="Uniform"
+                            CornerRadius="9" Padding="12" MinHeight="200" Height="236">
+                        <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+                            <Image Source="{Binding PreviewImage}" Stretch="None"
                                    RenderOptions.BitmapScalingMode="HighQuality" SnapsToDevicePixels="True"
-                                   HorizontalAlignment="Stretch" VerticalAlignment="Top" />
+                                   HorizontalAlignment="Left" VerticalAlignment="Top" />
                         </ScrollViewer>
                     </Border>
                     <TextBlock Text="{Binding PreviewMessage}" TextWrapping="Wrap"
                                Opacity="0.82" FontSize="12" Margin="2,7,0,0" />
                 </StackPanel>
-            </ui:Card>
+            </Border>
         </StackPanel>
     </ScrollViewer>
 </UserControl>
