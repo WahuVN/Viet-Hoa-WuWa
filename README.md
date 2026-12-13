@@ -1,51 +1,39 @@
-<div align="center">
-<img src="Assets/logo.png" alt="Logo WuWa Việt Hóa" width="92" />
-
 # Việt hóa Wuthering Waves (WuWa) — PC
 
-**Cài tiếng Việt cho Wuthering Waves trên Windows 10/11 (64-bit)**. Hỗ trợ chọn thư mục game, cài hoặc gỡ bản dịch, tùy chỉnh phông chữ và mở game từ ứng dụng.
+Công cụ cài đặt và quản lý bản dịch tiếng Việt cho Wuthering Waves trên Windows 10/11 (64-bit).
 
-[![Phiên bản PC](https://img.shields.io/badge/PC-v3.0.24-3766c2?style=flat-square)](https://github.com/WahuVN/Viet-Hoa-WuWa/releases/latest)
-[![Bản dịch](https://img.shields.io/badge/Wuthering_Waves-R29_3.8.11-7449a8?style=flat-square)](https://github.com/WahuVN/Viet-Hoa-WuWa/releases/latest)
-[![Giấy phép MIT](https://img.shields.io/badge/Giấy_phép-MIT-267d68?style=flat-square)](LICENSE)
+- [Tải bản PC mới nhất](https://github.com/WahuVN/Viet-Hoa-WuWa/releases/latest)
+- [Bản Android (VHWuWa Mobile)](https://github.com/WahuVN/VHWuWa-Mobile/releases)
+- [Hướng dẫn tải đúng gói](HUONG_DAN_TAI_DUNG_GOI.md)
+- [Discord hỗ trợ](https://discord.gg/Gy5YQ84Yc2)
 
-**[Tải Việt hóa PC mới nhất](https://github.com/WahuVN/Viet-Hoa-WuWa/releases/latest)** · [Hướng dẫn](HUONG_DAN_TAI_DUNG_GOI.md) · [Discord hỗ trợ](https://discord.gg/Gy5YQ84Yc2)
-</div>
+## Phiên bản hiện tại
 
-## Giao diện ứng dụng
-
-![Trang chủ WuWa Việt Hóa v3.0.24: đầy đủ nút trên một màn hình](docs/images/trang-chu-v3.0.24.png)
-
-Trang chủ tự vừa kích thước cửa sổ, **không cần cuộn để tìm nút Cài Việt hóa hoặc Mở game**. Các công cụ chỉnh sửa và thiết lập vẫn nằm trong menu bên trái.
-
-## Tải đúng phiên bản
-
-| Nền tảng | Bản phát hành | Ghi chú |
+| Nền tảng | Phiên bản | Ghi chú |
 | --- | --- | --- |
-| **Windows PC** | [WuWa Việt Hóa v3.0.24](https://github.com/WahuVN/Viet-Hoa-WuWa/releases/latest) | R29, dữ liệu 3.8.11, tên nhân vật tiếng Anh |
-| **Android** | [VHWuWa Mobile alpha.29](https://github.com/WahuVN/VHWuWa-Mobile/releases/tag/v0.2.0-alpha.29) | Bản thử nghiệm R28, yêu cầu Shizuku |
-| **Công cụ dịch thuật** | [App-Dich-WuWa v3.0.16](https://github.com/WahuVN/Viet-Hoa-WuWa/releases/tag/v3.0.16) | Dành cho dịch giả; không phải bộ cài game |
+| **Windows PC** | [v3.0.29](https://github.com/WahuVN/Viet-Hoa-WuWa/releases/latest) | Dữ liệu **R65 / 3.8.17**, bản Tên Anh |
+| **Android** | [v0.2.0-alpha.36](https://github.com/WahuVN/VHWuWa-Mobile/releases) | Dữ liệu **R65 / 3.8.17**, yêu cầu Shizuku |
 
-## Cách cài Việt hóa PC
+## Cách cài đặt (PC)
 
-1. Tải ZIP **VietHoa-WuWa-v3.0.24.zip** từ [Releases](https://github.com/WahuVN/Viet-Hoa-WuWa/releases/latest), giải nén và chạy `VHWuWa.exe`.
-2. Đóng game, dùng **Tự tìm** hoặc **Chọn game** để chọn thư mục Wuthering Waves có thư mục `Client`.
-3. Bấm **Cài Việt hóa**; có thể giữ tên nhân vật tiếng Anh và dùng font tiếng Việt.
-4. Bấm **Mở game**, sau đó nhấn **Start** trong launcher. Trong game chọn ngôn ngữ chữ **English**.
+1. Tải file ZIP bản mới nhất tại [Releases](https://github.com/WahuVN/Viet-Hoa-WuWa/releases/latest), giải nén và chạy `VHWuWa.exe`.
+2. Đóng game, chọn **Tự tìm** hoặc **Chọn game** để trỏ tới thư mục Wuthering Waves có chứa thư mục `Client`.
+3. Bấm **Cài Việt hóa**.
+4. Mở game và đặt ngôn ngữ văn bản trong game là **English**.
 
-Khi có phiên bản mới, mở **Cài đặt → Kiểm tra cập nhật**. Bản R29 hiện chưa có gói tên Hán Việt được phát hành.
-
-**Game không mở sau khi cài Việt hóa?** Xem [hướng dẫn kiểm tra và sửa lỗi](docs/qa/kiem-tra-xung-dot-viet-hoa-pc.md). Công cụ có sao lưu và khôi phục; không tự xóa tệp không xác định. **Quy trình kỹ thuật bắt buộc trước khi nâng cấp/phát hành:** [kiểm thử cài/gỡ, mod, PAK, font và runtime](docs/qa/quy-trinh-cap-nhat-pc-va-xung-dot-mod.md).
+Khi có bản mới, mở **Cài đặt → Kiểm tra cập nhật** trong ứng dụng.
 
 ## Chức năng chính
 
-- **Việt hóa PC:** cài, kiểm tra, cập nhật hoặc gỡ bản dịch.
-- **Tùy chỉnh:** font tiếng Việt, tên nhân vật, thuật ngữ, UID và đồ họa.
-- **Khởi chạy:** mở game qua launcher chính thức hoặc Steam; có thao tác đóng game kèm xác nhận.
-- **Công cụ biên dịch:** hỗ trợ rà soát thuật ngữ và kiểm tra bản dịch qua ứng dụng riêng.
+- Cài đặt, cập nhật, kiểm tra và gỡ bản dịch Việt hóa an toàn (mount riêng, không ghi đè tệp gốc).
+- Tùy chỉnh font tiếng Việt (B119 + Lexend), thuật ngữ, UID và thiết lập hiển thị.
+- Hỗ trợ sao lưu, khôi phục và rollback tự động khi nâng cấp.
 
-## Hỗ trợ và mã nguồn
+## Khắc phục sự cố & Tài liệu
 
-[Hướng dẫn chi tiết](HUONG_DAN_TAI_DUNG_GOI.md) · [Kiểm tra lỗi không vào game](docs/qa/kiem-tra-xung-dot-viet-hoa-pc.md) · [Lịch sử phiên bản](docs/releases/README.md) · [Báo lỗi](https://github.com/WahuVN/Viet-Hoa-WuWa/issues) · [Discord](https://discord.gg/Gy5YQ84Yc2)
+- [Kiểm tra xung đột / game không mở](docs/qa/kiem-tra-xung-dot-viet-hoa-pc.md)
+- [Quy trình kiểm thử cập nhật PC](docs/qa/quy-trinh-cap-nhat-pc-va-xung-dot-mod.md)
+- [Lịch sử phiên bản](docs/releases/README.md)
+- [Báo lỗi (Issues)](https://github.com/WahuVN/Viet-Hoa-WuWa/issues)
 
-*Đây là công cụ do cộng đồng phát triển, không thuộc nhà phát hành Wuthering Waves. Hãy tải ứng dụng từ trang Releases của repository này.*
+*Công cụ do cộng đồng phát triển, không thuộc nhà phát hành Wuthering Waves.*
