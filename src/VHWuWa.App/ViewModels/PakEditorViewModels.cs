@@ -135,8 +135,8 @@ public abstract partial class PakEditorViewModelBase : ObservableObject
             ViAppearance = Wpf.Ui.Controls.ControlAppearance.Primary;
             HvAppearance = Wpf.Ui.Controls.ControlAppearance.Secondary;
             InstallPromptMessage = CanInstall
-                ? "R65 hiện chỉ có gói Tên Anh đã xác minh. Trang chỉnh sửa đang ở chế độ chỉ xem; Hán Việt chưa thể lưu/tạo/cài trên R65."
-                : "Chọn thư mục game ở Trang chủ. R65 hiện chỉ có gói Tên Anh đã xác minh; Hán Việt chưa hỗ trợ.";
+                ? "R66 hiện chỉ có gói Tên Anh đã xác minh. Trang chỉnh sửa đang ở chế độ chỉ xem; Hán Việt chưa thể lưu/tạo/cài trên R66."
+                : "Chọn thư mục game ở Trang chủ. R66 hiện chỉ có gói Tên Anh đã xác minh; Hán Việt chưa hỗ trợ.";
             return;
         }
         if (staged.Present)
@@ -218,12 +218,12 @@ public abstract partial class PakEditorViewModelBase : ObservableObject
             if (R29MountedPak.PackagePresent(AppContext.BaseDirectory))
             {
                 if (variant == NameVariant.HanViet)
-                    throw new InvalidOperationException("R65 hiện chưa có PAK Hán Việt tương thích. Không thể cài Hán Việt từ trang chỉnh sửa.");
+                    throw new InvalidOperationException("R66 hiện chưa có PAK Hán Việt tương thích. Không thể cài Hán Việt từ trang chỉnh sửa.");
 
                 var r29Result = await _installer.InstallAsync(game, NameVariant.English, withFont: false);
                 if (!r29Result.Success) throw new InvalidOperationException(r29Result.Error);
-                Status = "Đã ghi đè R65 Tên Anh vào game.";
-                InstallPromptMessage = "Đang dùng R65 Tên Anh. Hán Việt chưa hỗ trợ trên R65.";
+                Status = "Đã ghi đè R66 Tên Anh vào game.";
+                InstallPromptMessage = "Đang dùng R66 Tên Anh. Hán Việt chưa hỗ trợ trên R66.";
                 return;
             }
             var staged = StagedPakInspector.Inspect(AppContext.BaseDirectory);

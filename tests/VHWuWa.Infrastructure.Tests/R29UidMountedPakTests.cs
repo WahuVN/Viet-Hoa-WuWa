@@ -46,13 +46,47 @@ public sealed class R29UidMountedPakTests
     }
 
     [Fact]
+    public void RebuildIfInstalled_ReplacesStaleLayer_KeepsMode_AndDropsUnusableLayer()
+    {
+        var repo = RepoRoot();
+        var gameRoot = Path.Combine(Path.GetTempPath(), "VHWuWa_UidRebuild_" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var res = Path.Combine(gameRoot, "Client", "Saved", "Resources", "4.0.0");
+            Directory.CreateDirectory(Path.Combine(res, "Mount"));
+            Assert.True(R29UidMountedPak.RebuildIfInstalled(repo, gameRoot, R29UidMountedPak.Inspect(gameRoot)).Success);
+            Assert.False(R29UidMountedPak.HasAnyFiles(gameRoot));
+
+            Assert.True(R29UidMountedPak.Apply(repo, gameRoot, R29UidMode.Custom, "WAHU-VN").Success);
+            var before = R29UidMountedPak.Inspect(gameRoot);
+            var uidPak = Path.Combine(res, "VietnameseUid", "VietnameseUid_102_P.pak");
+            File.WriteAllText(uidPak, "stale payload of the previous release");
+
+            Assert.True(R29UidMountedPak.RebuildIfInstalled(repo, gameRoot, before).Success);
+            var after = R29UidMountedPak.Inspect(gameRoot);
+            Assert.True(after.SidecarInstalled);
+            Assert.Equal("WAHU-VN", after.CustomText);
+            Assert.Equal("WAHU-VN", ReadUidRowsFromV12(uidPak,
+                "Client/Content/Aki/ConfigDB/en/lang_multi_text.db")[R29UidMountedPak.KeyHudUid]);
+
+            File.WriteAllText(uidPak, "damaged");
+            Assert.True(R29UidMountedPak.RebuildIfInstalled(repo, gameRoot, R29UidMountedPak.Inspect(gameRoot)).Success);
+            Assert.False(R29UidMountedPak.HasAnyFiles(gameRoot));
+        }
+        finally
+        {
+            try { if (Directory.Exists(gameRoot)) Directory.Delete(gameRoot, recursive: true); } catch { }
+        }
+    }
+
+    [Fact]
     public void R29UidMountedPak_DefaultHidden_Custom_Original_And_RestoreHidden_RoundTrip()
     {
         var repo = RepoRoot();
         var basePak = R29MountedPak.Source(repo);
-        Assert.True(R29MountedPak.PackageVerified(repo), "Shipped R65 PAK must verify cleanly.");
+        Assert.True(R29MountedPak.PackageVerified(repo), "Shipped R66 PAK must verify cleanly.");
 
-        // 1. Verify base R65 PAK hides all 3 UID keys by default
+        // 1. Verify base R66 PAK hides all 3 UID keys by default
         var baseEn = ReadUidRowsFromV12(basePak, "Client/Content/Aki/ConfigDB/en/lang_multi_text.db");
         Assert.Equal(" ", baseEn[R29UidMountedPak.KeyHudUid]);
         Assert.Equal(" ", baseEn[R29UidMountedPak.KeyFriendUid]);

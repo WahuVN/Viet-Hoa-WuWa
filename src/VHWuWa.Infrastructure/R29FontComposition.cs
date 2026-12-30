@@ -25,7 +25,7 @@ public static class R29FontComposition
     public static string DefaultPath => Path.Combine(AppContext.BaseDirectory, DefaultRelativePath);
     public static string VerifyDefault(string path)
     {
-        var manifestPath = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(path)!, "..", "r65-release.json"));
+        var manifestPath = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(path)!, "..", "r66-release.json"));
         using var manifest = System.Text.Json.JsonDocument.Parse(File.ReadAllText(manifestPath));
         var hash = manifest.RootElement.GetProperty("fontPakSha256").GetString();
         using var fs = File.OpenRead(path);

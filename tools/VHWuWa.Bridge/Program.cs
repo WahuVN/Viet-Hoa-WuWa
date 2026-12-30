@@ -8,27 +8,28 @@ namespace VHWuWa.Bridge;
 
 internal static class Program
 {
-    private const string ReleaseVersion = "3.0.31";
-    private const string RepoBase = "https://github.com/WahuVN/Viet-Hoa-WuWa/releases/download/v3.0.31/";
+    private const string ReleaseVersion = "3.0.32";
+    private const string RepoBase = "https://github.com/WahuVN/Viet-Hoa-WuWa/releases/download/v3.0.32/";
 
     private sealed record Asset(string Env, string Name, string UrlName, long Bytes, string Sha256);
 
     private static readonly Asset FullApp = new(
-        "VHWUWA_BRIDGE_FULL_APP_SOURCE", "VHWuWa-v3.0.31-full.exe", "VHWuWa-v3.0.31-full.exe",
-        77882517, "ed56e05128723a906d4fd0c444e4ec5cce9d01ab1d1890e3a4e70bcd303e8f52");
+        "VHWUWA_BRIDGE_FULL_APP_SOURCE", "VHWuWa-v3.0.32-full.exe", "VHWuWa-v3.0.32-full.exe",
+        77883402, "84ec0aa4eee7a098b40fd2b215de1ef4bc8f4be63fa81b142ca360eba64bdf08");
     private static readonly Asset FullUpdater = new(
-        "VHWUWA_BRIDGE_UPDATER_SOURCE", "VHWuWa.Updater-v3.0.31.exe", "VHWuWa.Updater-v3.0.31.exe",
-        35129202, "bc8a96f2cc565f64c6513146a5af095e1ca8d5fec9235110204165fa9f21fc9d");
+        "VHWUWA_BRIDGE_UPDATER_SOURCE", "VHWuWa.Updater-v3.0.32.exe", "VHWuWa.Updater-v3.0.32.exe",
+        35129020, "d694f87bc883ffd422e75e2afa8437bb119d2f8a0d1a0b8a15604fc5b64598fa");
     private static readonly Asset Pak = new(
-        "VHWUWA_BRIDGE_PAK_SOURCE", "Vietnamese_R65_99_P.pak", "Vietnamese_R65_99_P.pak",
-        127011651, "8b701ddef3d8150b97fc8a1f58f9622850fea295b794ef800a4ff5174d361207");
+        "VHWUWA_BRIDGE_PAK_SOURCE", "Vietnamese_R66_99_P.pak", "Vietnamese_R66_99_P.pak",
+        127003459, "a08c46bee6f8c41d3dfba53cc8b503486f1c60224ed1bc3c2e83baf8ce366368");
     private static readonly Asset FontPak = new(
         "VHWUWA_BRIDGE_FONT_PAK_SOURCE", "VietnameseFonts_B119_100_P.pak", "VietnameseFonts_B119_100_P.pak",
         21914040, "4b4c64be3285218b7dcfb5523b7495fd06a506b13f7d00570f21e829da6b5fc4");
     private static readonly Asset FontTool = new(
-        "VHWUWA_BRIDGE_FONT_TOOL_SOURCE", "font-weight-instance-v3.0.31.exe", "font-weight-instance-v3.0.31.exe",
+        "VHWUWA_BRIDGE_FONT_TOOL_SOURCE", "font-weight-instance-v3.0.32.exe", "font-weight-instance-v3.0.32.exe",
         34680843, "eebb566a63d567f65383b143baa41f8616479c581fe7ddab176732850e78c36c");
 
+    private const string OldR65PakSha = "8b701ddef3d8150b97fc8a1f58f9622850fea295b794ef800a4ff5174d361207";
     private const string OldR29PakSha = "ef859fd0c3db9f191ef3bff13efaa684eb508c06d37dbb36e31e4a6a09cadcfc";
     private const string OldR29MarkerSha = "58ed6538f9f41285ac3578d1528119e651e50c456f7480c62768f2b7d649488f";
     private const string OldR29PakSha3026 = "c5b22fa5d4e9a3949adc6482789b2d9295af05274f2f58d5648ebf832a98e5b8";
@@ -148,7 +149,7 @@ internal static class Program
         {
             ReplaceWithRetry(fullApp, appDest);
             ReplaceWithRetry(fullUpdater, updaterDest);
-            ReplaceWithRetry(pak, Path.Combine(target, "content", "3.8.17", "Vietnamese_R65_99_P.pak"));
+            ReplaceWithRetry(pak, Path.Combine(target, "content", "4.0.12", "Vietnamese_R66_99_P.pak"));
             if (opt.TryGetValue("font-pak", out fontPak))
                 ReplaceWithRetry(fontPak, Path.Combine(target, "content", "font", "VietnameseFonts_B119_100_P.pak"));
             if (opt.TryGetValue("font-tool", out fontTool))
@@ -159,7 +160,7 @@ internal static class Program
 
             if (!Matches(appDest, FullApp.Bytes, FullApp.Sha256)
                 || !Matches(updaterDest, FullUpdater.Bytes, FullUpdater.Sha256)
-                || !Matches(Path.Combine(target, "content", "3.8.17", "Vietnamese_R65_99_P.pak"), Pak.Bytes, Pak.Sha256))
+                || !Matches(Path.Combine(target, "content", "4.0.12", "Vietnamese_R66_99_P.pak"), Pak.Bytes, Pak.Sha256))
                 throw new InvalidDataException("Final files failed SHA-256 verification.");
 
             // The full app accepts health/cleanup only from its dedicated
@@ -203,7 +204,7 @@ internal static class Program
         if (!opt.TryGetValue("update-health-file", out var health)
             || !opt.TryGetValue("update-expected-version", out var expected)) return;
         if (!string.Equals(Normalize(expected), ReleaseVersion, StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException("Bridge expected-version không phải 3.0.31.");
+            throw new InvalidDataException("Bridge expected-version không phải 3.0.32.");
         var full = Path.GetFullPath(health);
         if (!opt.TryGetValue("update-cleanup-dir", out var cleanup) || string.IsNullOrWhiteSpace(cleanup))
             throw new InvalidDataException("Bridge thiếu cleanup-dir cho health handshake.");
@@ -230,7 +231,7 @@ internal static class Program
         {
             var url = RepoBase + asset.UrlName;
             using var client = new HttpClient { Timeout = TimeSpan.FromMinutes(20) };
-            client.DefaultRequestHeaders.UserAgent.ParseAdd("VHWuWa-Bridge/3.0.31");
+            client.DefaultRequestHeaders.UserAgent.ParseAdd("VHWuWa-Bridge/3.0.32");
             using var response = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead);
             response.EnsureSuccessStatusCode();
             await using var input = await response.Content.ReadAsStreamAsync();
@@ -360,6 +361,20 @@ internal static class Program
         DeleteIfOwned(oldPak, OldR29PakSha3026);
         DeleteIfOwned(oldMarker, OldR29MarkerSha);
         DeleteIfOwned(oldMarker, OldR29MarkerSha3026);
+
+        // Public v3.0.31 (R65): only the exact shipped PAK is removed; its marker follows it.
+        var r65Dir = Path.Combine(root, "content", "3.8.17");
+        var r65Pak = Path.Combine(r65Dir, "Vietnamese_R65_99_P.pak");
+        if (File.Exists(r65Pak))
+        {
+            DeleteIfOwned(r65Pak, OldR65PakSha);
+            try
+            {
+                if (!File.Exists(r65Pak)) File.Delete(Path.Combine(root, "content", "r65-release.json"));
+                if (!Directory.EnumerateFileSystemEntries(r65Dir).Any()) Directory.Delete(r65Dir);
+            }
+            catch { }
+        }
         var dir = Path.Combine(root, "content", "3.8.13");
         try { if (Directory.Exists(dir) && !Directory.EnumerateFileSystemEntries(dir).Any()) Directory.Delete(dir); } catch { }
     }
@@ -380,23 +395,23 @@ internal static class Program
 
     private static void WriteMarker(string root)
     {
-        var path = Path.Combine(root, "content", "r65-release.json");
+        var path = Path.Combine(root, "content", "r66-release.json");
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var json = """
 {
   "schema": 2,
-  "appVersion": "3.0.31",
-  "translationRelease": "R65",
-  "resourceVersion": "3.8.17",
-  "pakPath": "content/3.8.17/Vietnamese_R65_99_P.pak",
-  "pakSha256": "8b701ddef3d8150b97fc8a1f58f9622850fea295b794ef800a4ff5174d361207",
-  "pakBytes": 127011651,
+  "appVersion": "3.0.32",
+  "translationRelease": "R66",
+  "resourceVersion": "4.0.12",
+  "pakPath": "content/4.0.12/Vietnamese_R66_99_P.pak",
+  "pakSha256": "a08c46bee6f8c41d3dfba53cc8b503486f1c60224ed1bc3c2e83baf8ce366368",
+  "pakBytes": 127003459,
   "fontPakPath": "content/font/VietnameseFonts_B119_100_P.pak",
   "fontPakSha256": "4b4c64be3285218b7dcfb5523b7495fd06a506b13f7d00570f21e829da6b5fc4",
   "fontPakBytes": 21914040,
   "fontAssets": 10,
   "fontProfile": "B119_STYLED_VI_REAL_INK_LEXEND660",
-  "notes": "R65 FINAL7 bridge-safe v3.0.31."
+  "notes": "R66 bridge-safe v3.0.32."
 }
 """;
         File.WriteAllText(path, json + Environment.NewLine, new UTF8Encoding(false));
@@ -450,7 +465,7 @@ internal static class Program
         {
             var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "VHWuWa", "Logs");
             Directory.CreateDirectory(dir);
-            File.AppendAllText(Path.Combine(dir, "bridge-v3031.log"),
+            File.AppendAllText(Path.Combine(dir, "bridge-v3032.log"),
                 DateTimeOffset.Now.ToString("O") + " " + message + Environment.NewLine, new UTF8Encoding(false));
         }
         catch { }

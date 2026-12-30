@@ -72,7 +72,7 @@ public partial class HomeViewModel : ObservableObject
         // The text is local package metadata, never a network request or guessed game version.
         try
         {
-            var marker = Path.Combine(AppContext.BaseDirectory, "content", "r65-release.json");
+            var marker = Path.Combine(AppContext.BaseDirectory, "content", "r66-release.json");
             if (!File.Exists(marker)) return;
             using var metadata = JsonDocument.Parse(File.ReadAllText(marker));
             var root = metadata.RootElement;
@@ -133,9 +133,8 @@ public partial class HomeViewModel : ObservableObject
             || R29MountedPak.PackagePresent(AppContext.BaseDirectory);
         // So sánh resource chỉ để cảnh báo; cài đặt One-Click không bắt người dùng đối chiếu phiên bản thủ công.
         // Không tự kết luận hỏng/tương thích từ chênh lệch số; chỉ cảnh báo để đối soát.
-        var r29RuntimeVerifiedDifferent = r29Present && PathOk
-            && string.Equals(resourceVersion, "3.8.15", StringComparison.Ordinal)
-            && !string.Equals(resourceVersion, R29MountedPak.ResourceVersion, StringComparison.Ordinal);
+        // R66 chưa có bằng chứng chạy thực tế trên phiên bản tài nguyên nào khác 4.0.12.
+        var r29RuntimeVerifiedDifferent = false;
         var r29ResourceDifferent = r29Present && PathOk
             && !string.IsNullOrWhiteSpace(resourceVersion)
             && !IsR29RuntimeVerifiedResource(resourceVersion);
@@ -146,10 +145,10 @@ public partial class HomeViewModel : ObservableObject
         {
             IsInstalled = true;
             TranslationStatus = r29Present && vst.LegacyFilesPresent
-                ? "R65 và bản cũ cùng tồn tại"
+                ? "R66 và bản cũ cùng tồn tại"
                 : r29Present && !string.Equals(vst.Version, R29MountedPak.Release,
                     StringComparison.Ordinal)
-                    ? "Cần cài R65"
+                    ? "Cần cài R66"
                     : "Đã cài";
             var statusVersion = string.IsNullOrWhiteSpace(vst.Version)
                 ? "-"
@@ -157,7 +156,7 @@ public partial class HomeViewModel : ObservableObject
                 : "v" + vst.Version.TrimStart('v', 'V');
             TranslationVersion = r29Present && vst.LegacyFilesPresent
                 ? (string.Equals(vst.Version, R29MountedPak.Release, StringComparison.Ordinal)
-                    ? "R65 + bản cũ"
+                    ? "R66 + bản cũ"
                     : statusVersion + " (cũ)")
                 : statusVersion;
             CurrentVariant = vst.VariantLabel;
@@ -188,10 +187,10 @@ public partial class HomeViewModel : ObservableObject
         StagedContentText = r29Present
             ? (!PathOk ? "Chọn thư mục game để cài."
                 : r29RuntimeVerifiedDifferent
-                    ? $"R65 dùng dữ liệu {R29MountedPak.ResourceVersion}; đã kiểm tra chạy thực tế trên game {resourceVersion}."
+                    ? $"R66 dùng dữ liệu {R29MountedPak.ResourceVersion}; đã kiểm tra chạy thực tế trên game {resourceVersion}."
                     : r29ResourceDifferent
-                        ? $"Gói R65 dùng dữ liệu {R29MountedPak.ResourceVersion}; game hiện {resourceVersion}. Vẫn có thể cài One-Click, nên kiểm tra hiển thị sau khi vào game."
-                        : "R65 sẵn sàng để cài.")
+                        ? $"Gói R66 dùng dữ liệu {R29MountedPak.ResourceVersion}; game hiện {resourceVersion}. Vẫn có thể cài One-Click, nên kiểm tra hiển thị sau khi vào game."
+                        : "R66 sẵn sàng để cài.")
             : staged.ShaVerified
             ? (r28KnownFailure
                 ? "PAK R28 (dữ liệu 3.8.10) đã gây lỗi Corrupt pak index trên PC 3.8.0/dữ liệu 3.8.11. Chưa cài được."
@@ -202,16 +201,16 @@ public partial class HomeViewModel : ObservableObject
             CanOneClickInstall = PathOk;
             if (PathOk && vst?.LegacyFilesPresent == true)
             {
-                Message = "⚡ Phát hiện bản Việt hóa/mod cũ — bấm “Cài Việt Hóa (Tự Động)” để tự xóa sạch xung đột và cài đè R65.";
+                Message = "⚡ Phát hiện bản Việt hóa/mod cũ — bấm “Cài Việt Hóa (Tự Động)” để tự xóa sạch xung đột và cài đè R66.";
             }
             else
             {
                 Message = IsInstalled && r29RuntimeVerifiedDifferent
-                    ? $"✅ Đã cài Việt hóa R65 · tương thích dữ liệu game {resourceVersion}. Có thể bấm cài lại bất cứ lúc nào."
+                    ? $"✅ Đã cài Việt hóa R66 · tương thích dữ liệu game {resourceVersion}. Có thể bấm cài lại bất cứ lúc nào."
                     : IsInstalled && !r29ResourceDifferent
-                        ? "✅ Đã cài Việt hóa R65 + Font B119. Sẵn sàng vào game!"
+                        ? "✅ Đã cài Việt hóa R66 + Font B119. Sẵn sàng vào game!"
                         : IsInstalled
-                            ? $"✅ Đã cài R65 (dữ liệu game {resourceVersion})."
+                            ? $"✅ Đã cài R66 (dữ liệu game {resourceVersion})."
                             : StagedContentText;
             }
         }
@@ -282,7 +281,7 @@ public partial class HomeViewModel : ObservableObject
         if (R29MountedPak.ReleaseRequired(AppContext.BaseDirectory)
             || StagedPakInspector.Inspect(AppContext.BaseDirectory).Present)
         {
-            Message = "R65 chỉ có bản giữ tên quốc tế; chưa có PAK Hán Việt tương thích.";
+            Message = "R66 chỉ có bản giữ tên quốc tế; chưa có PAK Hán Việt tương thích.";
             return;
         }
         if (!PathOk) return;

@@ -153,7 +153,7 @@ if(Test-Path -LiteralPath $r29Mount -PathType Container){
 if($r29On -and $otherMounts.Count -gt 0){
  $warnings.Add('CO MOUNT KHAC CUNG R29: can kiem tra mod khac; chua khang dinh xung dot.')
 }
-$releaseMetaPath=Join-Path (Split-Path $PSScriptRoot -Parent) 'content\r65-release.json'
+$releaseMetaPath=Join-Path (Split-Path $PSScriptRoot -Parent) 'content\r66-release.json'
 $releaseMeta=$null
 if(Test-Path -LiteralPath $releaseMetaPath -PathType Leaf){
  try { $releaseMeta=Get-Content -LiteralPath $releaseMetaPath -Encoding UTF8 -Raw | ConvertFrom-Json } catch { }
@@ -171,7 +171,7 @@ $r29Sha=$null
 if($r29Files.pak){
  $r29Sha=(Get-FileHash -LiteralPath $r29Pak -Algorithm SHA256).Hash
  if($expectedR29Sha -and $r29Sha -ine $expectedR29Sha){
-  $warnings.Add('PAK DANG CAI KHONG KHOP SHA256 R65 cua source hien tai: co the la ban cu hoac da thay doi.')
+  $warnings.Add('PAK DANG CAI KHONG KHOP SHA256 R66 cua source hien tai: co the la ban cu hoac da thay doi.')
  }
 }
 $r29Info=[ordered]@{

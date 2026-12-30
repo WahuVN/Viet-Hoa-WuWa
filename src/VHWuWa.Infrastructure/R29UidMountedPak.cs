@@ -22,7 +22,7 @@ public sealed record R29UidState(
 
 /// <summary>
 /// R29 UID override sidecar mount (priority 102).
-/// Default hidden UID (' ') is baked directly into the current R65 base PAK (priority 99),
+/// Default hidden UID (' ') is baked directly into the current R66 base PAK (priority 99),
 /// so Hidden mode requires zero sidecar files. Original / Custom modes write only
 /// VietnameseUid/{VietnameseUid_102_P.pak,.sig,receipt.json} and Mount/VietnameseUid.txt.
 /// </summary>
@@ -110,7 +110,7 @@ public static class R29UidMountedPak
     public static R29UidState Inspect(string? gameRoot)
     {
         if (string.IsNullOrWhiteSpace(gameRoot) || !Directory.Exists(gameRoot))
-            return new R29UidState(R29UidMode.Hidden, "", false, "UID đang ẩn mặc định trong gói R65. Chọn thư mục game ở Trang chủ để tùy chỉnh.");
+            return new R29UidState(R29UidMode.Hidden, "", false, "UID đang ẩn mặc định trong gói R66. Chọn thư mục game ở Trang chủ để tùy chỉnh.");
         try
         {
             if (!PathsSafe(gameRoot))
@@ -147,6 +147,20 @@ public static class R29UidMountedPak
         {
             return new R29UidState(R29UidMode.Hidden, "", false, "Không đọc được trạng thái UID: " + ex.Message);
         }
+    }
+
+    /// <summary>
+    /// The UID layer carries a full copy of MultiText and outranks the translation PAK, so an
+    /// existing layer must be rebuilt from the bundled PAK whenever the translation is (re)installed.
+    /// If it cannot be rebuilt it is removed: a hidden UID is safer than the previous release's text.
+    /// </summary>
+    public static Result RebuildIfInstalled(string appDirectory, string gameRoot, R29UidState before)
+    {
+        if (!before.SidecarInstalled && !HasAnyFiles(gameRoot)) return Result.Ok();
+        if (before.SidecarInstalled
+            && Apply(appDirectory, gameRoot, before.Mode, before.CustomText).Success)
+            return Result.Ok();
+        return Remove(gameRoot);
     }
 
     public static Result Remove(string gameRoot)
@@ -192,7 +206,7 @@ public static class R29UidMountedPak
         }
 
         if (!R29MountedPak.PackageVerified(appDirectory))
-            return Result.Fail("Thiếu gói nền R65 hợp lệ trong thư mục ứng dụng.");
+            return Result.Fail("Thiếu gói nền R66 hợp lệ trong thư mục ứng dụng.");
 
         var repak = Path.Combine(appDirectory, "tools", "repak.exe");
         if (!File.Exists(repak))

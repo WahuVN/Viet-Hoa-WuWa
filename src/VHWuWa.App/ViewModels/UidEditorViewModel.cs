@@ -192,7 +192,7 @@ public partial class UidEditorViewModel : PakEditorViewModelBase
     {
         if (!IsR29Mode)
         {
-            Status = "Chức năng Hiện UID gốc áp dụng cho bản R65.";
+            Status = "Chức năng Hiện UID gốc áp dụng cho bản R66.";
             return;
         }
         await RunAsync("Đang bật hiện UID gốc trong game…", async () =>

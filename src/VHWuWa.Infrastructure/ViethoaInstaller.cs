@@ -1040,7 +1040,7 @@ public sealed class ViethoaInstaller : IViethoaInstaller
             var resources = R29MountedPak.ResolveResourceDir(gamePath);
             foreach (var folder in new[] { "Vietnamese", "VietnameseFonts", "VietnameseUid", "wahuviethoa", "wahufont", "wahuedits", "VietnameseEdits", "VietnameseBackup" })
                 RemoveEmptyTree(Path.Combine(resources, folder));
-            _log.Info("Conflict", $"Đã xóa vĩnh viễn {deleted} file WAHU cũ/cài dở trước khi cài R65.");
+            _log.Info("Conflict", $"Đã xóa vĩnh viễn {deleted} file WAHU cũ/cài dở trước khi cài R66.");
             return Result<int>.Ok(deleted);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
@@ -1254,7 +1254,7 @@ public sealed class ViethoaInstaller : IViethoaInstaller
                 || File.Exists(Path.Combine(activeMounts, "wahuviethoa.txt"))
                 || File.Exists(Path.Combine(activeMounts, "wahufont.txt"))
                 || GetStatus(gamePath).Installed)
-                return Result<int>.Fail("Đang có Việt hóa hoặc Mount R65 hoạt động. "
+                return Result<int>.Fail("Đang có Việt hóa hoặc Mount R66 hoạt động. "
                     + "Hãy gỡ Việt hóa trước khi khôi phục mod cũ; chưa thay đổi file nào.");
 
             var gameRoot = Path.GetFullPath(gamePath)
@@ -1706,7 +1706,7 @@ public sealed class ViethoaInstaller : IViethoaInstaller
                 || R29MountedPak.PackagePresent(AppContext.BaseDirectory))
             {
                 if (variant != NameVariant.English)
-                    return Result.Fail("R65 hiện chỉ có bản Việt hóa giữ tên quốc tế; chưa có Hán Việt tương thích.");
+                    return Result.Fail("R66 hiện chỉ có bản Việt hóa giữ tên quốc tế; chưa có Hán Việt tương thích.");
                 return await InstallAsync(gamePath, variant, withFont: false, ct: ct);
             }
             var staged = StagedPakInspector.Inspect(AppContext.BaseDirectory);
@@ -1895,7 +1895,7 @@ public sealed class ViethoaInstaller : IViethoaInstaller
                 || R29MountedPak.PackagePresent(AppContext.BaseDirectory))
             {
                 if (!R29MountedPak.PackageVerified(AppContext.BaseDirectory))
-                    return Result.Fail("R65 thiếu gói hoặc SHA-256 sai; chưa thay đổi file game.");
+                    return Result.Fail("R66 thiếu gói hoặc SHA-256 sai; chưa thay đổi file game.");
                 if (!File.Exists(DefaultR29FontPak))
                     return Result.Fail("Thiếu bộ font Việt đầy đủ B119; chưa thay đổi file game.");
                 try { R29FontComposition.VerifyDefault(DefaultR29FontPak); }
@@ -1903,7 +1903,7 @@ public sealed class ViethoaInstaller : IViethoaInstaller
                 // R29 mount/PAK edits must not race the game/launcher while files are in use.
                 // The legacy v3.7 branch has its own compatibility behavior.
                 if (EnsureGameClosedForInstall(gamePath))
-                    return Result.Fail("Game Wuthering Waves đang chạy và không thể tự đóng. Hãy đóng hẳn game rồi cài/cập nhật R65.");
+                    return Result.Fail("Game Wuthering Waves đang chạy và không thể tự đóng. Hãy đóng hẳn game rồi cài/cập nhật R66.");
 
                 using var r29Lock = TryAcquireOperationLock(gamePath);
                 if (r29Lock is null)
@@ -1915,6 +1915,7 @@ public sealed class ViethoaInstaller : IViethoaInstaller
 
                 // v3.0.25: permanently purge old WAHU-owned legacy/partial files.
                 // Unrelated third-party conflicts still leave the game via SHA-verified quarantine.
+                var uidBefore = R29UidMountedPak.Inspect(gamePath);
                 var priorQuarantine = LastQuarantineDirectory;
                 var cleanup = AutoDeactivateConflictingMods(gamePath, includeOldWahu: true);
                 var newQuarantine = string.Equals(priorQuarantine, LastQuarantineDirectory,
@@ -1928,7 +1929,7 @@ public sealed class ViethoaInstaller : IViethoaInstaller
                     R29MountedPak.Install(AppContext.BaseDirectory, gamePath), CancellationToken.None);
                 if (!installed.Success)
                     return FailR29AndRestoreOldMods(gamePath, newQuarantine,
-                        installed.Error ?? "Không thể cài R65.");
+                        installed.Error ?? "Không thể cài R66.");
 
                 var fontInstalled = await Task.Run(() =>
                     R29FontMountedPak.EnsureForTranslationInstallAsync(gamePath, DefaultR29FontPak), CancellationToken.None);
@@ -1939,12 +1940,17 @@ public sealed class ViethoaInstaller : IViethoaInstaller
                     {
                         var rollback = R29MountedPak.Uninstall(gamePath);
                         if (!rollback.Success)
-                            reason += "\nKhông thể hoàn tác Mount R65: " + rollback.Error;
+                            reason += "\nKhông thể hoàn tác Mount R66: " + rollback.Error;
                     }
                     return FailR29AndRestoreOldMods(gamePath, newQuarantine, reason);
                 }
 
-                progress?.Report(new InstallProgress(100, "Đã cài R65 và kiểm tra bộ font tiếng Việt", 2, 2));
+                var uidRebuilt = await Task.Run(() => R29UidMountedPak.RebuildIfInstalled(
+                    AppContext.BaseDirectory, gamePath, uidBefore), CancellationToken.None);
+                if (!uidRebuilt.Success)
+                    return Result.Fail("Đã cài R66 nhưng lớp UID cũ còn che bản dịch mới: " + uidRebuilt.Error);
+
+                progress?.Report(new InstallProgress(100, "Đã cài R66 và kiểm tra bộ font tiếng Việt", 2, 2));
                 return Result.Ok();
             }
             var staged = StagedPakInspector.Inspect(AppContext.BaseDirectory);
@@ -2152,7 +2158,7 @@ public sealed class ViethoaInstaller : IViethoaInstaller
             {
                 using var r29Lock = TryAcquireOperationLock(gamePath);
                 if (r29Lock is null)
-                    return Result.Fail("Đang có thao tác cài/gỡ khác. Không xóa PAK R65.");
+                    return Result.Fail("Đang có thao tác cài/gỡ khác. Không xóa PAK R66.");
                 var removeUid = await Task.Run(() => R29UidMountedPak.Remove(gamePath), ct);
                 if (!removeUid.Success) return removeUid;
                 var removeFont = await Task.Run(() => R29FontMountedPak.Remove(gamePath), ct);

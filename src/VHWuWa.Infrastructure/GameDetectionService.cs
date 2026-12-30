@@ -9,6 +9,8 @@ namespace VHWuWa.Infrastructure;
 
 public sealed class GameDetectionService : IGameDetectionService
 {
+    private const string DefaultExecutable = "Client/Binaries/Win64/Client-Win64-Shipping.exe";
+
     private readonly ILogService _log;
     private readonly IReadOnlyList<string>? _searchRoots;
     public GameConfig GameConfig { get; }
@@ -31,6 +33,17 @@ public sealed class GameDetectionService : IGameDetectionService
         {
             _log.Error("GameDetection", $"Không đọc được game.json: {ex.Message}", ex);
             GameConfig = new GameConfig();
+        }
+
+        // Chỉ có mỗi file .exe (thiếu/hỏng thư mục Config) vẫn phải nhận được game.
+        if (GameConfig.RequiredFiles.Count == 0)
+        {
+            _log.Warn("GameDetection", "Thiếu Config/game.json, dùng cấu hình dự phòng trong app.");
+            GameConfig.GameId = "wuthering-waves";
+            GameConfig.GameName = "Wuthering Waves";
+            GameConfig.Executable = DefaultExecutable;
+            GameConfig.RequiredFiles.Add(DefaultExecutable);
+            if (string.IsNullOrWhiteSpace(GameConfig.SteamAppId)) GameConfig.SteamAppId = "3513350";
         }
     }
 

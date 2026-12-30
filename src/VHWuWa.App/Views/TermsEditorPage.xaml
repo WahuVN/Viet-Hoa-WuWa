@@ -158,7 +158,7 @@
                     </StackPanel.Style>
                     <TextBlock Text="Chưa có dữ liệu chỉnh sửa" FontSize="19" FontWeight="SemiBold" TextAlignment="Center"/>
                     <TextBlock Text="{Binding StatusSummary}" Foreground="{DynamicResource Wahu.Muted}" TextWrapping="Wrap" TextAlignment="Center" Margin="0,7,0,0"/>
-                    <TextBlock Text="Bộ cài R65 không tạo lại PAK từ dữ liệu chưa được cung cấp." Foreground="{DynamicResource Wahu.Muted}" FontSize="13" TextWrapping="Wrap" TextAlignment="Center" Margin="0,7,0,0"/>
+                    <TextBlock Text="Bộ cài R66 không tạo lại PAK từ dữ liệu chưa được cung cấp." Foreground="{DynamicResource Wahu.Muted}" FontSize="13" TextWrapping="Wrap" TextAlignment="Center" Margin="0,7,0,0"/>
                 </StackPanel>
             </Grid>
         </Border>
@@ -182,7 +182,7 @@
                                Command="{Binding InstallViCommand}" Padding="12,7" Margin="0,0,8,0" FontWeight="SemiBold" FontSize="12" />
                     <ui:Button Content="Cài Hán Việt" Appearance="{Binding HvAppearance}"
                                Command="{Binding InstallHvCommand}" IsEnabled="{Binding CanEditBuild}"
-                               ToolTip="R65 chưa có PAK Hán Việt tương thích; chỉ bật khi editor có thể tạo/cài gói Hán Việt."
+                               ToolTip="R66 chưa có PAK Hán Việt tương thích; chỉ bật khi editor có thể tạo/cài gói Hán Việt."
                                Padding="12,7" FontWeight="SemiBold" FontSize="12" />
                 </WrapPanel>
             </Grid>

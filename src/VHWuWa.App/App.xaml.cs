@@ -88,7 +88,7 @@ public partial class App : Application
         mainWindow.Loaded += (_, _) =>
         {
             // Health must be the first update-side effect so old public updaters can commit
-            // the small bridge package before any large R65 asset is downloaded.
+            // the small bridge package before any large R66 asset is downloaded.
             CompleteUpdateStartup(e.Args);
             if (!e.Args.Contains("--ui-qa-preview", StringComparer.OrdinalIgnoreCase))
                 _ = CompleteReleaseBootstrapAsync(mainWindow, e.Args);
@@ -204,15 +204,15 @@ public partial class App : Application
         try
         {
             Services.GetService<ILogService>()?.Info(
-                "Update", "Đang hoàn tất bridge v3.0.31: R65 PAK + updater đầy đủ.");
+                "Update", "Đang hoàn tất bridge v3.0.32: R66 PAK + updater đầy đủ.");
 
             var result = await ReleaseAssetBootstrapper.EnsureAsync(AppContext.BaseDirectory);
             if (!result.Success)
             {
                 Services.GetService<ILogService>()?.Warn(
-                    "Update", "Bootstrap R65 chưa hoàn tất: " + result.Message);
+                    "Update", "Bootstrap R66 chưa hoàn tất: " + result.Message);
                 WahuDialog.Show(
-                    "Ứng dụng đã lên v3.0.31 nhưng chưa tải xong dữ liệu R65/updater đầy đủ.\n\n"
+                    "Ứng dụng đã lên v3.0.32 nhưng chưa tải xong dữ liệu R66/updater đầy đủ.\n\n"
                     + result.Message
                     + "\n\nHãy kiểm tra mạng rồi mở lại ứng dụng; hệ thống sẽ tự tiếp tục và không xóa dữ liệu cũ không xác minh.",
                     "WuWa Việt Hóa — Chưa hoàn tất cập nhật",
@@ -239,7 +239,7 @@ public partial class App : Application
         }
         catch (Exception ex)
         {
-            try { Services.GetService<ILogService>()?.Warn("Update", "Bootstrap R65 lỗi: " + ex.Message); }
+            try { Services.GetService<ILogService>()?.Warn("Update", "Bootstrap R66 lỗi: " + ex.Message); }
             catch { }
         }
     }

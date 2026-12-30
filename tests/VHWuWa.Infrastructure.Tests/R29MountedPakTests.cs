@@ -46,8 +46,8 @@ public sealed class R29MountedPakTests : IDisposable
         var app = Path.Combine(_root, "R29App");
         var content = Path.Combine(app, "content");
         Directory.CreateDirectory(content);
-        File.WriteAllText(Path.Combine(content, "r65-release.json"),
-            "{\"appVersion\":\"3.0.29\",\"translationRelease\":\"R65\"}");
+        File.WriteAllText(Path.Combine(content, "r66-release.json"),
+            "{\"appVersion\":\"3.0.29\",\"translationRelease\":\"R66\"}");
 
         Assert.True(R29MountedPak.ReleaseRequired(app));
         Assert.False(R29MountedPak.PackagePresent(app));

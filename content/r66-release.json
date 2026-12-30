@@ -1,0 +1,15 @@
+﻿{
+  "schema": 2,
+  "appVersion": "3.0.32",
+  "translationRelease": "R66",
+  "resourceVersion": "4.0.12",
+  "pakPath": "content/4.0.12/Vietnamese_R66_99_P.pak",
+  "pakSha256": "a08c46bee6f8c41d3dfba53cc8b503486f1c60224ed1bc3c2e83baf8ce366368",
+  "pakBytes": 127003459,
+  "fontPakPath": "content/font/VietnameseFonts_B119_100_P.pak",
+  "fontPakSha256": "4b4c64be3285218b7dcfb5523b7495fd06a506b13f7d00570f21e829da6b5fc4",
+  "fontPakBytes": 21914040,
+  "fontAssets": 10,
+  "fontProfile": "B119_STYLED_VI_REAL_INK_LEXEND660",
+  "notes": "R66 Vietnamese translation for resource 4.0.12 (2026-12-31): 18,556 new lines, canonical EN proper names, B119 Vietnamese font bundle."
+}

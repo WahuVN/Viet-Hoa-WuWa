@@ -24,6 +24,26 @@ public sealed class GameDetectionTests : IDisposable
         _log = new LogService(new SettingsService(Path.Combine(_work, "appdata")));
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("{ broken")]
+    [InlineData("{}")]
+    public void Validate_MissingOrBrokenConfig_StillAcceptsRealGame(string? json)
+    {
+        var config = Path.Combine(_work, "EmptyConfig");
+        Directory.CreateDirectory(config);
+        if (json is not null) File.WriteAllText(Path.Combine(config, "game.json"), json);
+        var game = Path.Combine(_work, "KuroGames", "Wuthering Waves Game");
+        var exe = Path.Combine(game, "Client", "Binaries", "Win64", "Client-Win64-Shipping.exe");
+        Directory.CreateDirectory(Path.GetDirectoryName(exe)!);
+        File.WriteAllText(exe, "exe");
+        var detect = new GameDetectionService(_log, config, new[] { _work });
+
+        Assert.True(detect.Validate(game).IsValid);
+        Assert.Equal(game, detect.NormalizeGamePath(Path.Combine(game, "Client")));
+        Assert.False(detect.Validate(_work).IsValid);
+    }
+
     [Fact]
     public void NormalizeGamePath_AcceptsParentClientPaksAndExecutable()
     {

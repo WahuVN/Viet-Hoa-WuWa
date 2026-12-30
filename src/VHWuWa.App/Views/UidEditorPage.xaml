@@ -70,7 +70,7 @@
                                    Padding="12,8" Margin="0,0,8,0"/>
                         <ui:Button Content="Cài Hán Việt" Appearance="{Binding HvAppearance}"
                                    Command="{Binding InstallHvCommand}" IsEnabled="{Binding CanEditBuild}"
-                                   ToolTip="R65 chưa có PAK Hán Việt tương thích; chỉ bật khi editor có thể tạo/cài gói Hán Việt."
+                                   ToolTip="R66 chưa có PAK Hán Việt tương thích; chỉ bật khi editor có thể tạo/cài gói Hán Việt."
                                    Padding="12,8"/>
                     </WrapPanel>
                 </Grid>

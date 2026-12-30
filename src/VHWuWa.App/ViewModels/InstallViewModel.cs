@@ -99,7 +99,7 @@ public partial class InstallViewModel : ObservableObject
         {
             if (HasConflicts || hasLegacyFiles)
                 ConflictText = "Khi cài, ứng dụng tự xóa vĩnh viễn " + conflicts.Count
-                    + " mục xung đột/Việt hóa cũ và cài đè R65 ngay lập tức.";
+                    + " mục xung đột/Việt hóa cũ và cài đè R66 ngay lập tức.";
             VariantEnglish = true;
             ApplyFont = true;
             FontAvailable = content.FontPak is not null;
@@ -118,11 +118,11 @@ public partial class InstallViewModel : ObservableObject
 
         if (r29Present)
         {
-            ContentText = "Ứng dụng tự xóa vĩnh viễn mod xung đột và bộ Việt hóa cũ trước khi cài đè R65.";
+            ContentText = "Ứng dụng tự xóa vĩnh viễn mod xung đột và bộ Việt hóa cũ trước khi cài đè R66.";
             CanInstall = valid;
             Summary = r29Installed ? "Đã cài Việt hóa. Bấm Cài để xóa xung đột (nếu có) và ghi đè lại."
                 : !valid ? "Hãy chọn đúng thư mục game."
-                : "Sẵn sàng cài Việt hóa R65 (tự xóa xung đột & cài đè).";
+                : "Sẵn sàng cài Việt hóa R66 (tự xóa xung đột & cài đè).";
         }
         else if (staged.Present)
         {
@@ -153,7 +153,7 @@ public partial class InstallViewModel : ObservableObject
         {
             var st = installStatus!;
             StatusText = hasLegacyFiles
-                ? "Có bản Việt hóa cũ; sẽ tự dọn khi cài R65."
+                ? "Có bản Việt hóa cũ; sẽ tự dọn khi cài R66."
                 : st.Installed
                     ? $"● Đã cài Việt hóa ({st.VariantLabel}){(st.FontPak is not null ? " · font: " + st.FontPak : "")}"
                     : "○ Chưa cài Việt hóa.";
@@ -173,11 +173,11 @@ public partial class InstallViewModel : ObservableObject
 
         var missingHanViet = VariantHanViet;
         OptionHelpText = missingHanViet
-            ? "R65 hiện dùng tên Anh. Khi cài, ứng dụng tự chuyển về tên Anh, áp bộ font Việt đầy đủ B119 và tự dọn mod xung đột."
+            ? "R66 hiện dùng tên Anh. Khi cài, ứng dụng tự chuyển về tên Anh, áp bộ font Việt đầy đủ B119 và tự dọn mod xung đột."
             : "Mặc định cài bộ font Việt đầy đủ B119; ứng dụng tự dọn mod xung đột trước khi cài, sau đó vẫn có thể đổi font riêng.";
         CanInstall = _r29InstallReady;
         if (_r29InstallReady)
-            Summary = _r29Installed ? "Đã cài R65. Có thể ghi đè lại hoặc gỡ." : "Sẵn sàng ghi đè Việt hóa.";
+            Summary = _r29Installed ? "Đã cài R66. Có thể ghi đè lại hoặc gỡ." : "Sẵn sàng ghi đè Việt hóa.";
     }
 
     partial void OnVariantHanVietChanged(bool value)
@@ -538,7 +538,7 @@ public partial class InstallViewModel : ObservableObject
         // under the per-game operation lock. No separate confirmation dialog.
         _cts = new CancellationTokenSource();
         Busy = true; Progress = 0; ProgressText = "Bắt đầu...";
-        Summary = r29 ? "Đang ghi đè R65 vào game..." : "Đang cài Việt hóa...";
+        Summary = r29 ? "Đang ghi đè R66 vào game..." : "Đang cài Việt hóa...";
         var progress = new Progress<InstallProgress>(p =>
         {
             Progress = p.Percent;
@@ -561,8 +561,8 @@ public partial class InstallViewModel : ObservableObject
             if (r.Success)
             {
                 Summary = optionsAdjusted
-                    ? "✅ Đã cài R65 tên Anh + bộ font Việt đầy đủ B119 (Hán Việt chưa có cho R65)."
-                    : "✅ Cài xong R65 + bộ font Việt đầy đủ B119! Vào game đặt Text Language = English. Có thể dùng DirectX 11 hoặc 12.";
+                    ? "✅ Đã cài R66 tên Anh + bộ font Việt đầy đủ B119 (Hán Việt chưa có cho R66)."
+                    : "✅ Cài xong R66 + bộ font Việt đầy đủ B119! Vào game đặt Text Language = English. Có thể dùng DirectX 11 hoặc 12.";
                 if (_viet.LastAutoDeletedConflictCount > 0)
                     Summary += $" Đã tự xóa sạch {_viet.LastAutoDeletedConflictCount} file mod/Việt hóa xung đột.";
             }

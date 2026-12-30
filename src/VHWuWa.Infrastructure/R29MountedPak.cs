@@ -14,11 +14,11 @@ public static class R29MountedPak
 {
     // Historical class name is kept for upgrade compatibility; these values
     // define the CURRENT translation release shipped by the application.
-    public const string Release = "R65";
-    public const string ResourceVersion = "3.8.17";
-    public const string ArchiveName = "Vietnamese_R65_99_P.pak";
-    public const string ArchiveSha256 = "8B701DDEF3D8150B97FC8A1F58F9622850FEA295B794EF800A4FF5174D361207";
-    public const long ArchiveBytes = 127011651;
+    public const string Release = "R66";
+    public const string ResourceVersion = "4.0.12";
+    public const string ArchiveName = "Vietnamese_R66_99_P.pak";
+    public const string ArchiveSha256 = "A08C46BEE6F8C41D3DFBA53CC8B503486F1C60224ED1BC3C2E83BAF8CE366368";
+    public const long ArchiveBytes = 127003459;
 
     private static readonly HashSet<string> KnownPriorArchiveSha256 = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -31,6 +31,7 @@ public static class R29MountedPak
         "CAA3804C3964D974E15A943050C36D46FA007CF89B2CFA3E8158A99E3C6C62A7", // R62
         "E2AA88A53D01BADD8E2BE0AD5CD003FD3CE385D518C3195C5CC6084BB412A454", // R63 / v3.0.27
         "EF859FD0C3DB9F191EF3BFF13EFAA684EB508C06D37DBB36E31E4A6A09CADCFC", // R64 / public v3.0.28
+        "8B701DDEF3D8150B97FC8A1F58F9622850FEA295B794EF800A4FF5174D361207", // R65 / public v3.0.31
     };
 
     private const string StagedPakName = "Vietnamese_99_P.pak";
@@ -233,7 +234,7 @@ public static class R29MountedPak
 
     public static bool ReleaseRequired(string appDirectory)
     {
-        if (File.Exists(Path.Combine(appDirectory, "content", "r65-release.json")))
+        if (File.Exists(Path.Combine(appDirectory, "content", "r66-release.json")))
             return true;
         var entry = System.Reflection.Assembly.GetEntryAssembly()?.GetName();
         return string.Equals(entry?.Name, "VHWuWa", StringComparison.OrdinalIgnoreCase)
@@ -329,7 +330,7 @@ public static class R29MountedPak
         try
         {
             if (!PackageVerified(appDirectory))
-                return Result.Fail("R65 thiếu gói hoặc SHA-256 sai; chưa dọn mod.");
+                return Result.Fail("R66 thiếu gói hoặc SHA-256 sai; chưa dọn mod.");
             // Custom R29 uses its own empty sidecar SIG. Runtime QA on 3.8.15 proved
             // Kuro V12 + placeholder SIG is mounted, while copying an unrelated stock
             // language SIG is unnecessary and can make provenance ambiguous.
@@ -353,7 +354,7 @@ public static class R29MountedPak
         try
         {
             if (!PackageVerified(appDirectory))
-                return Result.Fail("R65 thiếu gói hoặc SHA-256 sai. Không thay đổi file game.");
+                return Result.Fail("R66 thiếu gói hoặc SHA-256 sai. Không thay đổi file game.");
             var pak = DestinationPak(gameRoot);
             var sig = DestinationSig(gameRoot);
             var sidecar = DestinationMount(gameRoot);
@@ -385,9 +386,9 @@ public static class R29MountedPak
             File.WriteAllBytes(stagePaths[1], Array.Empty<byte>());
 
             if (!ShaMatches(stagePaths[0], ArchiveSha256))
-                throw new IOException("PAK R65 tạm không khớp SHA-256.");
+                throw new IOException("PAK R66 tạm không khớp SHA-256.");
             if (!PakV12Converter.TryVerifyV12(stagePaths[0], out var v12Error))
-                throw new IOException("PAK R65 tạm không phải Kuro V12 hợp lệ: " + v12Error);
+                throw new IOException("PAK R66 tạm không phải Kuro V12 hợp lệ: " + v12Error);
             File.WriteAllText(stagePaths[2],
                 SidecarText(Sha(stagePaths[0], HashAlgorithmName.SHA1),
                     Sha(stagePaths[1], HashAlgorithmName.SHA1)),
@@ -440,7 +441,7 @@ public static class R29MountedPak
                         File.Move(backup, destination);
                 }
                 catch { /* leave .old file for recovery; do not overwrite any file */ }
-            return Result.Fail("Cài PAK R65 thất bại, đã thử khôi phục: " + ex.Message, ex);
+            return Result.Fail("Cài PAK R66 thất bại, đã thử khôi phục: " + ex.Message, ex);
         }
         finally
         {
@@ -502,13 +503,13 @@ public static class R29MountedPak
                 if (!Directory.EnumerateFileSystemEntries(modDir).Any()) Directory.Delete(modDir);
             }
             if (originalHash is not null && !ShaMatches(officialMount, originalHash))
-                return Result.Fail("Mount gốc bị thay đổi ngoài phạm vi gỡ R65; hãy kiểm tra game.");
+                return Result.Fail("Mount gốc bị thay đổi ngoài phạm vi gỡ R66; hãy kiểm tra game.");
             return Result.Ok();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
                                    or ArgumentException or InvalidDataException)
         {
-            return Result.Fail("Không thể gỡ PAK R65: " + ex.Message, ex);
+            return Result.Fail("Không thể gỡ PAK R66: " + ex.Message, ex);
         }
     }
 }

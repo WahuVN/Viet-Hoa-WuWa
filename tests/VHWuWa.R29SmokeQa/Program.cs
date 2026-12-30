@@ -26,7 +26,7 @@ void Scenario(string mode, bool officialMount, bool englishSig, bool staleWahu,
     var app = Path.Combine(root, "portable-v321");
     var exe = Path.Combine(game, "Client", "Binaries", "Win64", "Client-Win64-Shipping.exe");
     var res = Path.Combine(game, "Client", "Saved", "Resources", "3.8.0");
-    var sig = Path.Combine(res, "Lang_en", mode == "base" ? "Base" : "3.8.17",
+    var sig = Path.Combine(res, "Lang_en", mode == "base" ? "Base" : "4.0.12",
         "pakchunk10-WindowsNoEditor_P.sig");
     Directory.CreateDirectory(Path.GetDirectoryName(exe)!);
     File.WriteAllBytes(exe, new byte[] { 1, 3, 3, 7 });
@@ -35,7 +35,7 @@ void Scenario(string mode, bool officialMount, bool englishSig, bool staleWahu,
         Directory.CreateDirectory(Path.GetDirectoryName(sig)!);
         File.WriteAllBytes(sig, new byte[] { 10, 20, 30, 40, 50 });
     }
-    var japaneseStockSig = Path.Combine(res, "Lang_ja", "3.8.17",
+    var japaneseStockSig = Path.Combine(res, "Lang_ja", "4.0.12",
         "pakchunk10-WindowsNoEditor_P.sig");
     if (japaneseSig)
     {
@@ -61,7 +61,7 @@ void Scenario(string mode, bool officialMount, bool englishSig, bool staleWahu,
         Directory.CreateDirectory(Path.GetDirectoryName(japaneseMount)!);
         var jaHash = Convert.ToHexString(SHA1.HashData(File.ReadAllBytes(japaneseStockSig)));
         var officialSha = tamperJapaneseMount ? new string('A', 40) : jaHash;
-        File.WriteAllText(japaneseMount, "::Mount::\r\nLang_ja/3.8.17/pakchunk10-WindowsNoEditor_P,10,PAKSHA,"
+        File.WriteAllText(japaneseMount, "::Mount::\r\nLang_ja/4.0.12/pakchunk10-WindowsNoEditor_P,10,PAKSHA,"
             + officialSha + ",,\r\n::Del::\r\n");
         originalJapaneseMount = File.ReadAllBytes(japaneseMount);
     }
@@ -85,7 +85,7 @@ void Scenario(string mode, bool officialMount, bool englishSig, bool staleWahu,
     var oldSig = File.Exists(destSig) ? File.ReadAllBytes(destSig) : null;
     var oldSidecar = File.Exists(sidecar) ? File.ReadAllBytes(sidecar) : null;
 
-    var package = Path.Combine(app, "content", "3.8.17", "Vietnamese_R65_99_P.pak");
+    var package = Path.Combine(app, "content", "4.0.12", "Vietnamese_R66_99_P.pak");
     Directory.CreateDirectory(Path.GetDirectoryName(package)!);
     File.Copy(realPak, package, overwrite: false);
 
@@ -139,7 +139,7 @@ void Scenario(string mode, bool officialMount, bool englishSig, bool staleWahu,
 // Negative QA: corrupt R29 must leave all managed files and mod preimages untouched.
 async Task InvalidPackagePreflightScenario()
 {
-    var source = Path.Combine(AppContext.BaseDirectory, "content", "3.8.17", "Vietnamese_R65_99_P.pak");
+    var source = Path.Combine(AppContext.BaseDirectory, "content", "4.0.12", "Vietnamese_R66_99_P.pak");
     var previousExists = File.Exists(source);
     var previousBytes = previousExists ? File.ReadAllBytes(source) : null;
     var game = Path.Combine(work, "invalid-r29", "game");
@@ -175,8 +175,8 @@ async Task InvalidPackagePreflightScenario()
 async Task ForceInstallScenario()
 {
     var baseDir = AppContext.BaseDirectory;
-    var package = Path.Combine(baseDir, "content", "3.8.17", "Vietnamese_R65_99_P.pak");
-    var releaseMarker = Path.Combine(baseDir, "content", "r65-release.json");
+    var package = Path.Combine(baseDir, "content", "4.0.12", "Vietnamese_R66_99_P.pak");
+    var releaseMarker = Path.Combine(baseDir, "content", "r66-release.json");
     var fontDestination = Path.Combine(baseDir, "content", "font", "VietnameseFonts_B119_100_P.pak");
     var fontExisted = File.Exists(fontDestination);
     var oldFont = fontExisted ? File.ReadAllBytes(fontDestination) : null;
@@ -203,7 +203,7 @@ async Task ForceInstallScenario()
     var exe = Path.Combine(game, "Client", "Binaries", "Win64", "Client-Win64-Shipping.exe");
     var resources = Path.Combine(game, "Client", "Saved", "Resources", "3.8.0");
     var officialMount = Path.Combine(resources, "Mount", "MountLang_en.txt");
-    var stockSig = Path.Combine(resources, "Lang_en", "3.8.17", "pakchunk10-WindowsNoEditor_P.sig");
+    var stockSig = Path.Combine(resources, "Lang_en", "4.0.12", "pakchunk10-WindowsNoEditor_P.sig");
     var foreignLoader = Path.Combine(game, "Client", "Binaries", "Win64", "wuwaVietHoa", "plugin.dll");
     var foreignSidecar = Path.Combine(resources, "Mount", "othertranslation.txt");
     var foreignPak = Path.Combine(resources, "othertranslation", "Text_99_P.pak");
@@ -215,7 +215,7 @@ async Task ForceInstallScenario()
         Directory.CreateDirectory(Path.GetDirectoryName(fontDestination)!);
         File.Copy(realFont, fontDestination, overwrite: true);
         File.Copy(realPak, package, overwrite: true);
-        File.WriteAllText(releaseMarker, System.Text.Json.JsonSerializer.Serialize(new { translationRelease = "R65", fontPakSha256 = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(realFont))) }));
+        File.WriteAllText(releaseMarker, System.Text.Json.JsonSerializer.Serialize(new { translationRelease = "R66", fontPakSha256 = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(realFont))) }));
 
         Directory.CreateDirectory(Path.GetDirectoryName(exe)!);
         File.WriteAllBytes(exe, new byte[] { 4, 3, 2, 1 });

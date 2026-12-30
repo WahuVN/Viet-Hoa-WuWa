@@ -2,16 +2,16 @@
 <#
   WAHU - Release preparation gate for PC. Only tests SOURCE in isolated QA.
   It never modifies a real game, deployed binary or GitHub release.
-  SourceOnly: unit tests + WPF build + R65 smoke when a verified PAK is supplied.
+  SourceOnly: unit tests + WPF build + R66 smoke when a verified PAK is supplied.
   Release: adds manual game-runtime evidence and clean Git working tree requirements.
 
-  powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\QA_TRUOC_PHAT_HANH_PC.ps1 -R65Pak "D:\QA\Vietnamese_R65_99_P.pak"
-  powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\QA_TRUOC_PHAT_HANH_PC.ps1 -Mode Release -R65Pak "..." -RuntimeEvidence "D:\QA\runtime-evidence.json"
+  powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\QA_TRUOC_PHAT_HANH_PC.ps1 -R66Pak "D:\QA\Vietnamese_R66_99_P.pak"
+  powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\QA_TRUOC_PHAT_HANH_PC.ps1 -Mode Release -R66Pak "..." -RuntimeEvidence "D:\QA\runtime-evidence.json"
 #>
 [CmdletBinding()]
 param(
   [ValidateSet('SourceOnly','Release')][string]$Mode = 'SourceOnly',
-  [Alias('R29Pak')][string]$R65Pak = '',
+  [Alias('R29Pak')][string]$R66Pak = '',
   [string]$RuntimeEvidence = ''
 )
 $ErrorActionPreference = 'Stop'
@@ -37,11 +37,11 @@ function RunStep([string]$name,[string]$exe,[string[]]$arguments){
 }
 function ExpectedPak([string]$path){
   if([string]::IsNullOrWhiteSpace($path) -or !(Test-Path -LiteralPath $path -PathType Leaf)){
-    throw 'R65_PAK_MISSING: Provide an existing, verified PAK file.'
+    throw 'R66_PAK_MISSING: Provide an existing, verified PAK file.'
   }
-  $expected='8B701DDEF3D8150B97FC8A1F58F9622850FEA295B794EF800A4FF5174D361207'
+  $expected='A08C46BEE6F8C41D3DFBA53CC8B503486F1C60224ED1BC3C2E83BAF8CE366368'
   if((Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -ne $expected){
-    throw 'R65_PAK_SHA256_MISMATCH: Stop; do not build or publish.'
+    throw 'R66_PAK_SHA256_MISMATCH: Stop; do not build or publish.'
   }
   return [IO.Path]::GetFullPath($path)
 }
@@ -73,14 +73,14 @@ try {
   RunStep 'CoreTests' 'dotnet' @('test','tests/VHWuWa.Core.Tests/VHWuWa.Core.Tests.csproj','-c','Release','--nologo','--verbosity','quiet')
   RunStep 'WpfAppBuild' 'dotnet' @('build','src/VHWuWa.App/VHWuWa.App.csproj','-c','Release','--nologo','--verbosity','quiet')
 
-  if($R65Pak){
-    $pak=ExpectedPak $R65Pak
-    RunStep 'R65RealPakSmoke' 'dotnet' @('run','-c','Release','--project','tests/VHWuWa.R29SmokeQa/VHWuWa.R29SmokeQa.csproj','--',$pak,'--auto-conflicts-only')
+  if($R66Pak){
+    $pak=ExpectedPak $R66Pak
+    RunStep 'R66RealPakSmoke' 'dotnet' @('run','-c','Release','--project','tests/VHWuWa.R29SmokeQa/VHWuWa.R29SmokeQa.csproj','--',$pak,'--auto-conflicts-only')
   } elseif($Mode -eq 'Release'){
-    throw 'RELEASE_HOLD: Real R65 PAK smoke test is mandatory.'
+    throw 'RELEASE_HOLD: Real R66 PAK smoke test is mandatory.'
   } else {
-    $report.steps['R65RealPakSmoke'] = [ordered]@{exitCode = $null;passed = $false;result='HOLD_MISSING_R65_PAK'}
-    throw 'SOURCE_QA_HOLD: Provide a verified R65 PAK to complete source QA.'
+    $report.steps['R66RealPakSmoke'] = [ordered]@{exitCode = $null;passed = $false;result='HOLD_MISSING_R66_PAK'}
+    throw 'SOURCE_QA_HOLD: Provide a verified R66 PAK to complete source QA.'
   }
 
   if($Mode -eq 'Release'){
@@ -89,7 +89,7 @@ try {
     }
     $proof=Get-Content -LiteralPath $RuntimeEvidence -Raw -Encoding UTF8 |ConvertFrom-Json
     if(!$proof.gameVersion -or !$proof.appVersion -or !$proof.pakSha256 -or
-       $proof.pakSha256 -ine '8B701DDEF3D8150B97FC8A1F58F9622850FEA295B794EF800A4FF5174D361207' -or
+       $proof.pakSha256 -ine 'A08C46BEE6F8C41D3DFBA53CC8B503486F1C60224ED1BC3C2E83BAF8CE366368' -or
        !$proof.cleanLaunchPassed -or !$proof.legacyUpgradePassed -or
        !$proof.thirdPartyModUpgradePassed -or !$proof.uninstallRestoresGameLaunch -or
        [int]$proof.coldLaunchCount -lt 2 -or !$proof.evidenceDirectory){

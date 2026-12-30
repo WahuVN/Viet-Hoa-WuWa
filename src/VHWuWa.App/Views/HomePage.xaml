@@ -298,7 +298,7 @@
                             <StackPanel Orientation="Horizontal" Margin="0,12,0,0"
                                         Visibility="{Binding FontMandatoryForR29, Converter={StaticResource BoolToVis}}">
                                 <Ellipse Width="6" Height="6" Fill="{DynamicResource Wahu.HomeAccentText}" Margin="0,0,8,0" VerticalAlignment="Center" />
-                                <TextBlock Text="B119 được cài cùng R65 · có thể đổi custom font sau" ToolTip="R65 cần bộ font Việt B119 để bảo đảm glyph tiếng Việt; sau khi cài vẫn có thể đổi sang custom font." Foreground="{DynamicResource Wahu.HomeText}"
+                                <TextBlock Text="Font B119 cài cùng R66, đổi sau được" ToolTip="R66 cần bộ font Việt B119 để bảo đảm glyph tiếng Việt; sau khi cài vẫn có thể đổi sang custom font." Foreground="{DynamicResource Wahu.HomeText}"
                                            FontSize="12.5" VerticalAlignment="Center" TextWrapping="Wrap" />
                             </StackPanel>
                         </StackPanel>
@@ -385,12 +385,12 @@
                                                     <DataTrigger Binding="{Binding DataContext.IsInstalled, RelativeSource={RelativeSource AncestorType={x:Type UserControl}}}" Value="True">
                                                         <Setter Property="Content" Value="↓  Cài lại"/>
                                                     </DataTrigger>
-                                                    <DataTrigger Binding="{Binding DataContext.TranslationStatus, RelativeSource={RelativeSource AncestorType={x:Type UserControl}}}" Value="Cần cài R65">
+                                                    <DataTrigger Binding="{Binding DataContext.TranslationStatus, RelativeSource={RelativeSource AncestorType={x:Type UserControl}}}" Value="Cần cài R66">
                                                         <Setter Property="Content" Value="↓  Cập nhật"/>
                                                         <Setter Property="Background" Value="{DynamicResource Wahu.Primary}"/>
                                                         <Setter Property="Foreground" Value="{DynamicResource Wahu.OnPrimary}"/>
                                                     </DataTrigger>
-                                                    <DataTrigger Binding="{Binding DataContext.TranslationStatus, RelativeSource={RelativeSource AncestorType={x:Type UserControl}}}" Value="R65 và bản cũ cùng tồn tại">
+                                                    <DataTrigger Binding="{Binding DataContext.TranslationStatus, RelativeSource={RelativeSource AncestorType={x:Type UserControl}}}" Value="R66 và bản cũ cùng tồn tại">
                                                         <Setter Property="Content" Value="↓  Cài lại"/>
                                                         <Setter Property="Background" Value="{DynamicResource Wahu.Primary}"/>
                                                         <Setter Property="Foreground" Value="{DynamicResource Wahu.OnPrimary}"/>

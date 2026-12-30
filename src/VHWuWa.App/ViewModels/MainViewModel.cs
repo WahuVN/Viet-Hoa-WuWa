@@ -85,10 +85,10 @@ public partial class MainViewModel : ObservableObject
         var v = _detect.Validate(path);
         GameOk = v.IsValid;
         GameStatus = !v.IsValid ? "Đường dẫn game chưa hợp lệ"
-            : R29MountedPak.IsInstalled(path) ? "Đã cài PAK PC R65"
+            : R29MountedPak.IsInstalled(path) ? "Đã cài PAK PC R66"
             : (R29MountedPak.ReleaseRequired(AppContext.BaseDirectory)
                 || R29MountedPak.PackagePresent(AppContext.BaseDirectory))
-                ? "Sẵn sàng ghi đè PAK R65"
+                ? "Sẵn sàng ghi đè PAK R66"
                 : "Thư mục game hợp lệ";
     }
 
@@ -168,18 +168,18 @@ public partial class MainViewModel : ObservableObject
                 CurrentUpdateManifest = r.Manifest;
                 HasUpdate = false;
                 LatestVersion = r.Manifest?.Version ?? AppVersion.TrimStart('v', 'V');
-                var needsR65Payload = r.Manifest is { HasDeltaPak: true }
+                var needsR66Payload = r.Manifest is { HasDeltaPak: true }
                     && R29MountedPak.ReleaseRequired(AppContext.BaseDirectory)
                     && !R29MountedPak.PackageVerified(AppContext.BaseDirectory);
-                HasDeltaPak = needsR65Payload;
-                ShowUpdateBanner = needsR65Payload;
-                UpdateStatus = needsR65Payload ? "Có bản dịch R65 mới" : "Đã là bản mới nhất";
-                UpdateStatusMessage = needsR65Payload
-                    ? "Ứng dụng đã là bản mới nhất; tải thêm gói R65 để hoàn tất Việt hóa."
+                HasDeltaPak = needsR66Payload;
+                ShowUpdateBanner = needsR66Payload;
+                UpdateStatus = needsR66Payload ? "Có bản dịch R66 mới" : "Đã là bản mới nhất";
+                UpdateStatusMessage = needsR66Payload
+                    ? "Ứng dụng đã là bản mới nhất; tải thêm gói R66 để hoàn tất Việt hóa."
                     : r.Message;
-                if (needsR65Payload && silent)
+                if (needsR66Payload && silent)
                 {
-                    // The user already accepted the app update. Finish R65 content
+                    // The user already accepted the app update. Finish R66 content
                     // automatically after the lightweight bridge relaunches; keep the
                     // "Bản dịch" button visible as a retry path if the download fails.
                     _ = ApplyDeltaPakUpdateAsync();
@@ -187,8 +187,8 @@ public partial class MainViewModel : ObservableObject
                 else if (!silent)
                 {
                     VHWuWa.App.Services.WahuDialog.Show(
-                        needsR65Payload
-                            ? "Ứng dụng đã là bản mới nhất. Bấm \"Bản dịch\" để tải gói R65 còn thiếu."
+                        needsR66Payload
+                            ? "Ứng dụng đã là bản mới nhất. Bấm \"Bản dịch\" để tải gói R66 còn thiếu."
                             : "Bạn đang sử dụng phiên bản mới nhất.",
                         "VHWuWa — Cập Nhật",
                         System.Windows.MessageBoxButton.OK,
@@ -242,8 +242,8 @@ public partial class MainViewModel : ObservableObject
         {
             var appDir = AppContext.BaseDirectory;
             var contentDir = Path.Combine(appDir, "content");
-            var r65Mode = R29MountedPak.ReleaseRequired(appDir);
-            var publishDir = r65Mode
+            var r66Mode = R29MountedPak.ReleaseRequired(appDir);
+            var publishDir = r66Mode
                 ? Path.Combine(contentDir, R29MountedPak.ResourceVersion)
                 : contentDir;
             // Do not overwrite live content while a payload is still downloading.
@@ -263,7 +263,7 @@ public partial class MainViewModel : ObservableObject
                 if (!rEn.Success)
                     throw new Exception("Lỗi tải bản dịch EN: " + rEn.Error);
                 verifiedPaks.Add(new PakContentBatchPublisher.Payload(
-                    r65Mode ? R29MountedPak.ArchiveName : "WuWaVH_EN_99_P.pak",
+                    r66Mode ? R29MountedPak.ArchiveName : "WuWaVH_EN_99_P.pak",
                     destEn,
                     CurrentUpdateManifest.PakEnSha256));
             }
@@ -286,8 +286,8 @@ public partial class MainViewModel : ObservableObject
 
             UpdateStatusMessage = "Đã xác minh PAK, đang thay thế an toàn...";
             PakContentBatchPublisher.Publish(publishDir, verifiedPaks);
-            if (r65Mode && !R29MountedPak.PackageVerified(appDir))
-                throw new InvalidDataException("PAK R65 tải xong nhưng không khớp package canonical.");
+            if (r66Mode && !R29MountedPak.PackageVerified(appDir))
+                throw new InvalidDataException("PAK R66 tải xong nhưng không khớp package canonical.");
 
             var gamePath = _settings.Settings.GamePath;
             var appliedToGame = false;
@@ -317,12 +317,12 @@ public partial class MainViewModel : ObservableObject
             HasUpdate = VersionComparer.IsNewer(
                 CurrentUpdateManifest.Version,
                 Assembly.GetEntryAssembly()?.GetName().Version?.ToString(3) ?? "0.0.0");
-            HasDeltaPak = r65Mode && !R29MountedPak.PackageVerified(appDir);
+            HasDeltaPak = r66Mode && !R29MountedPak.PackageVerified(appDir);
             ShowUpdateBanner = HasUpdate || HasDeltaPak;
             UpdateStatus = HasUpdate
                 ? $"Đã cập nhật dữ liệu v{CurrentUpdateManifest.Version} · còn bản app mới"
                 : HasDeltaPak
-                    ? "Gói R65 vẫn chưa hoàn tất"
+                    ? "Gói R66 vẫn chưa hoàn tất"
                     : $"Đã cập nhật dữ liệu v{CurrentUpdateManifest.Version}";
             _settings.Settings.LastUpdateCheck = DateTimeOffset.UtcNow;
             _settings.Save();

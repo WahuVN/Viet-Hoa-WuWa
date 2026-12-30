@@ -2,6 +2,16 @@
 
 Tất cả các thay đổi đáng chú ý của dự án VHWuWa được ghi lại tại đây theo chuẩn [SemVer](https://semver.org/lang/vi/).
 
+## [3.0.32] - 2026-12-31
+
+- Nâng dữ liệu Việt hóa lên **R66 / resource 4.0.12**: thêm 18.556 dòng dịch mới.
+- Sửa lỗi lớp UID (Hiện UID / biệt hiệu) của bản cũ che mất bản dịch mới sau khi cập nhật: lớp UID được dựng lại khi cài Việt hóa.
+- Nhận diện và nâng cấp từ v3.0.31/R65; dọn đúng PAK R65 đã phát hành theo SHA-256.
+- Sửa lỗi “Chưa tìm thấy game” dù chọn đúng thư mục khi máy thiếu `Config/game.json`.
+- Gói cập nhật nhỏ kèm sẵn `Config` và `Guides`; trang Trợ giúp chỉ rõ cài mới phải tải gói `-full.zip`.
+- Thống nhất xưng hô chị/anh – em giữa Lily, Rover và Liam.
+- Chưa kiểm chứng trong game PC 4.0. Hán Việt R66 chưa có.
+
 ## [3.0.31] - 2026-12-13
 
 - Sửa lỗi **Updater không xác nhận sẵn sàng** khi tự cập nhật từ v3.0.26/v3.0.28 do gói ZIP lớn vượt timeout 10 giây của app cũ.

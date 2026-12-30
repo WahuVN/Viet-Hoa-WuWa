@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fail-closed release QA: verify stage and ZIP byte equality, paths and R65 media."""
+"""Fail-closed release QA: verify stage and ZIP byte equality, paths and R66 media."""
 from __future__ import annotations
 import argparse
 import hashlib
@@ -8,8 +8,8 @@ from pathlib import Path
 import zipfile
 
 EXPECT = {
-    "content/3.8.17/Vietnamese_R65_99_P.pak":
-        "8b701ddef3d8150b97fc8a1f58f9622850fea295b794ef800a4ff5174d361207",
+    "content/4.0.12/Vietnamese_R66_99_P.pak":
+        "a08c46bee6f8c41d3dfba53cc8b503486f1c60224ed1bc3c2e83baf8ce366368",
     "Assets/bg-video.mp4":
         "022703c38d9d0d01e1106c959b7afc8c87bcdd6401aead77bb2e2d48b0fdf8d6",
     "Fonts/Lexend-660.ttf":
@@ -18,7 +18,7 @@ EXPECT = {
         "4b4c64be3285218b7dcfb5523b7495fd06a506b13f7d00570f21e829da6b5fc4",
 }
 REQUIRED = (
-    "VHWuWa.exe", "VHWuWa.Updater.exe", "content/r65-release.json",
+    "VHWuWa.exe", "VHWuWa.Updater.exe", "content/r66-release.json",
     "Fonts/fonts.json", "Config/game.json", "editor/WuWaPakEditor.exe",
     "tools/repak.exe", "tools/font-weight-instance.exe",
     "README_VIET_HOA.txt",
@@ -64,10 +64,10 @@ def verify(stage: Path, archive_path: Path, version: str):
             with z.open(name) as inp:
                 if digest(inp) != sha:
                     raise RuntimeError(f"Pinned hash mismatch: {name}")
-        release = json.loads(z.read("content/r65-release.json"))
-        if (release.get("appVersion") != version or release.get("translationRelease") != "R65"
-            or release.get("resourceVersion") != "3.8.17"
-            or release.get("pakSha256") != EXPECT["content/3.8.17/Vietnamese_R65_99_P.pak"]
+        release = json.loads(z.read("content/r66-release.json"))
+        if (release.get("appVersion") != version or release.get("translationRelease") != "R66"
+            or release.get("resourceVersion") != "4.0.12"
+            or release.get("pakSha256") != EXPECT["content/4.0.12/Vietnamese_R66_99_P.pak"]
             or release.get("fontPakSha256") != EXPECT["content/font/VietnameseFonts_B119_100_P.pak"]
             or release.get("fontAssets") != 10):
             raise RuntimeError("Release marker version/content/font mismatch.")
@@ -76,7 +76,7 @@ def verify(stage: Path, archive_path: Path, version: str):
             raise RuntimeError("73-font catalog mismatch.")
     print(f"VERIFIED_ZIP_FILES={len(files)}")
     print(f"VERIFIED_UNCOMPRESSED_BYTES={total}")
-    print("R65_3817_B119_BG_VIDEO_CATALOG=PASS")
+    print("R66_3817_B119_BG_VIDEO_CATALOG=PASS")
     print("ZIP_BYTE_IDENTICAL_TO_STAGE=PASS")
     with archive_path.open("rb") as f:
         print(f"ZIP_SHA256={digest(f)}")

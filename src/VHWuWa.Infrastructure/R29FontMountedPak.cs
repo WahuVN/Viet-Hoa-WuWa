@@ -255,7 +255,7 @@ public static class R29FontMountedPak
                 try { if (File.Exists(path)) File.Delete(path); } catch { }
             foreach (var (original, backup) in movedOld.AsEnumerable().Reverse())
                 try { if (File.Exists(backup) && !File.Exists(original)) File.Move(backup, original); } catch { }
-            return Result.Fail("Cài font R65 thất bại: " + e.Message, e);
+            return Result.Fail("Cài font R66 thất bại: " + e.Message, e);
         }
         finally
         {
@@ -292,7 +292,7 @@ public static class R29FontMountedPak
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
         {
-            return Result.Fail("Không thể gỡ font R65: " + e.Message, e);
+            return Result.Fail("Không thể gỡ font R66: " + e.Message, e);
         }
     }
 }

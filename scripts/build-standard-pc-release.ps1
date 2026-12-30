@@ -1,14 +1,15 @@
 #requires -Version 5.1
 param(
- [string]$Version = '3.0.31',
+ [string]$Version = '3.0.32',
  [string]$OutputRoot = '',
  [string]$TemplateStage = 'D:\WAHU_WORK\WUWA_PC_V3028_PUBLIC_STAGE_20261213',
+ [string]$PrebuiltUpdater = '',
  [switch]$VerifyOnly,
  [switch]$RequireAuthenticode
 )
 $ErrorActionPreference='Stop'
 $repo=Split-Path -Parent $PSScriptRoot
-if($Version -ne '3.0.31'){throw 'This release script is pinned to 3.0.31 / R65 bridge-safe release; review content hashes before changing version'}
+if($Version -ne '3.0.32'){throw 'This release script is pinned to 3.0.32 / R66 bridge-safe release; review content hashes before changing version'}
 
 if(-not $OutputRoot){
  if($VerifyOnly){$OutputRoot='D:\WAHU_WORK\WUWA_PC_R21_UNIFIED_VERIFY'}
@@ -20,7 +21,7 @@ $app=Join-Path $out 'app'
 $up=Join-Path $out 'updater'
 $zip=Join-Path $out ("VietHoa-WuWa-v"+$Version+".zip")
 
-$pakSha='8b701ddef3d8150b97fc8a1f58f9622850fea295b794ef800a4ff5174d361207'
+$pakSha='a08c46bee6f8c41d3dfba53cc8b503486f1c60224ed1bc3c2e83baf8ce366368'
 $videoSha='022703c38d9d0d01e1106c959b7afc8c87bcdd6401aead77bb2e2d48b0fdf8d6'
 $fontSha='48a4e2d6cc06cc403a904279b88d9c5275ef304c66d300126cca2489ca7be168'
 $fontPakSha='4b4c64be3285218b7dcfb5523b7495fd06a506b13f7d00570f21e829da6b5fc4'
@@ -75,7 +76,7 @@ function CheckStage(){
  CheckExe (Join-Path $stage 'VHWuWa.Updater.exe')
  CheckAuthenticode (Join-Path $stage 'VHWuWa.exe')
  CheckAuthenticode (Join-Path $stage 'VHWuWa.Updater.exe')
- CheckHash (Join-Path $stage 'content\3.8.17\Vietnamese_R65_99_P.pak') $pakSha
+ CheckHash (Join-Path $stage 'content\4.0.12\Vietnamese_R66_99_P.pak') $pakSha
  CheckHash (Join-Path $stage 'Assets\bg-video.mp4') $videoSha
  CheckHash (Join-Path $stage 'Fonts\Lexend-660.ttf') $fontSha
  CheckHash (Join-Path $stage 'content\font\VietnameseFonts_B119_100_P.pak') $fontPakSha
@@ -85,12 +86,12 @@ function CheckStage(){
    'tools\repak.exe',
    'tools\font-weight-instance.exe',
    'Fonts\fonts.json',
-   'content\r65-release.json'
+   'content\r66-release.json'
  )){
   if(-not (Test-Path (Join-Path $stage $relative) -PathType Leaf)){throw "Missing $relative"}
  }
- $j=Get-Content (Join-Path $stage 'content\r65-release.json') -Raw | ConvertFrom-Json
- if($j.appVersion -ne $Version -or $j.translationRelease -ne 'R65' -or $j.resourceVersion -ne '3.8.17' -or $j.pakSha256 -ne $pakSha -or $j.fontPakSha256 -ne $fontPakSha -or $j.fontAssets -ne 10){throw 'Invalid release marker'}
+ $j=Get-Content (Join-Path $stage 'content\r66-release.json') -Raw | ConvertFrom-Json
+ if($j.appVersion -ne $Version -or $j.translationRelease -ne 'R66' -or $j.resourceVersion -ne '4.0.12' -or $j.pakSha256 -ne $pakSha -or $j.fontPakSha256 -ne $fontPakSha -or $j.fontAssets -ne 10){throw 'Invalid release marker'}
  $fonts=Get-Content (Join-Path $stage 'Fonts\fonts.json') -Raw | ConvertFrom-Json
  if($fonts.count -ne 73 -or @($fonts.fonts).Count -ne 73){throw 'Font catalog mismatch'}
 }
@@ -113,7 +114,7 @@ if((Test-Path $stage) -or (Test-Path $app) -or (Test-Path $up) -or (Test-Path $z
  throw "Output exists; never overwrite prior release candidate $out"
 }
 
-CheckHash (Join-Path $repo 'content\3.8.17\Vietnamese_R65_99_P.pak') $pakSha
+CheckHash (Join-Path $repo 'content\4.0.12\Vietnamese_R66_99_P.pak') $pakSha
 CheckHash (Join-Path $repo 'Assets\bg-video.mp4') $videoSha
 CheckHash (Join-Path $repo 'Fonts\Lexend-660.ttf') $fontSha
 CheckHash (Join-Path $repo 'content\font\VietnameseFonts_B119_100_P.pak') $fontPakSha
@@ -138,6 +139,12 @@ try{
  & dotnet publish 'src\VHWuWa.Updater\VHWuWa.Updater.csproj' -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=none -p:Version=$Version -o $up --nologo -v:minimal
  if($LASTEXITCODE -ne 0){throw 'Updater publish failed'}
 
+ # The app and the bridge pin the updater by SHA-256, so the exact pinned binary must ship.
+ if($PrebuiltUpdater){Copy-Item $PrebuiltUpdater (Join-Path $up 'VHWuWa.Updater.exe') -Force}
+ $boot=Get-Content (Join-Path $repo 'src\VHWuWa.App\Services\ReleaseAssetBootstrapper.cs') -Raw
+ if($boot -notmatch 'FullUpdaterSha256 = "([0-9a-f]{64})"'){throw 'Updater pin not found'}
+ CheckHash (Join-Path $up 'VHWuWa.Updater.exe') $Matches[1]
+
  SignIfRequired (Join-Path $app 'VHWuWa.exe')
  SignIfRequired (Join-Path $up 'VHWuWa.Updater.exe')
 
@@ -150,15 +157,15 @@ try{
  if($LASTEXITCODE -gt 7){throw 'App overlay failed'}
  Copy-Item (Join-Path $up 'VHWuWa.Updater.exe') (Join-Path $stage 'VHWuWa.Updater.exe') -Force
 
- # Remove stale R29/R64 payloads inherited from public v3.0.28, then overlay v3.0.31 R65 bridge-safe release.
+ # Remove stale R29/R64 payloads inherited from public v3.0.28, then overlay v3.0.32 R66 bridge-safe release.
  Remove-Item (Join-Path $stage 'content\3.8.11') -Recurse -Force -ErrorAction SilentlyContinue
  Remove-Item (Join-Path $stage 'content\3.8.13') -Recurse -Force -ErrorAction SilentlyContinue
  Remove-Item (Join-Path $stage 'content\r29-release.json') -Force -ErrorAction SilentlyContinue
  Remove-Item (Join-Path $stage 'content\font\Lexend-660_100_P.pak') -Force -ErrorAction SilentlyContinue
  Remove-Item (Join-Path $stage 'content\font\Vietnamese-MultiFont-B119_100_P.pak') -Force -ErrorAction SilentlyContinue
- New-Item -ItemType Directory -Force (Join-Path $stage 'content\3.8.17'),(Join-Path $stage 'content\font') | Out-Null
- Copy-Item (Join-Path $repo 'content\3.8.17\Vietnamese_R65_99_P.pak') (Join-Path $stage 'content\3.8.17\Vietnamese_R65_99_P.pak') -Force
- Copy-Item (Join-Path $repo 'content\r65-release.json') (Join-Path $stage 'content\r65-release.json') -Force
+ New-Item -ItemType Directory -Force (Join-Path $stage 'content\4.0.12'),(Join-Path $stage 'content\font') | Out-Null
+ Copy-Item (Join-Path $repo 'content\4.0.12\Vietnamese_R66_99_P.pak') (Join-Path $stage 'content\4.0.12\Vietnamese_R66_99_P.pak') -Force
+ Copy-Item (Join-Path $repo 'content\r66-release.json') (Join-Path $stage 'content\r66-release.json') -Force
 
  Remove-Item (Join-Path $stage 'Fonts\Lexend-650.ttf') -Force -ErrorAction SilentlyContinue
  Copy-Item (Join-Path $repo 'Fonts\Lexend-660.ttf') (Join-Path $stage 'Fonts\Lexend-660.ttf') -Force
@@ -175,13 +182,13 @@ try{
  New-Item -ItemType Directory -Force (Join-Path $stage 'content\font') | Out-Null
  Copy-Item (Join-Path $repo 'content\font\VietnameseFonts_B119_100_P.pak') (Join-Path $stage 'content\font\VietnameseFonts_B119_100_P.pak') -Force
 
- $marker=Join-Path $stage 'content\r65-release.json'
+ $marker=Join-Path $stage 'content\r66-release.json'
  $j=Get-Content $marker -Raw | ConvertFrom-Json
- if($j.appVersion -ne $Version -or $j.translationRelease -ne 'R65' -or $j.resourceVersion -ne '3.8.17' -or $j.pakSha256 -ne $pakSha -or $j.fontPakSha256 -ne $fontPakSha -or $j.fontAssets -ne 10){
-    throw 'Invalid v3.0.31 R65 release marker'
+ if($j.appVersion -ne $Version -or $j.translationRelease -ne 'R66' -or $j.resourceVersion -ne '4.0.12' -or $j.pakSha256 -ne $pakSha -or $j.fontPakSha256 -ne $fontPakSha -or $j.fontAssets -ne 10){
+    throw 'Invalid v3.0.32 R66 release marker'
  }
 
- $notes="Viet Hoa WuWa PC $Version Windows x64: R65 FINAL7 resource 3.8.17, B119 10-game-font Vietnamese glyph fix, safe R29/R64 upgrade, zero-friction conflict cleanup and MountResource* stock protection."
+ $notes="Viet Hoa WuWa PC $Version Windows x64: R66 resource 4.0.12, B119 10-game-font Vietnamese glyph fix, safe R29/R64/R65 upgrade, zero-friction conflict cleanup and MountResource* stock protection."
  [IO.File]::WriteAllText((Join-Path $stage 'README_VIET_HOA.txt'),$notes,[Text.UTF8Encoding]::new($false))
 
  CheckStage

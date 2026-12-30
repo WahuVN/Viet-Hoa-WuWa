@@ -9,31 +9,31 @@ using System.Threading.Tasks;
 namespace VHWuWa.App.Services;
 
 /// <summary>
-/// One-time bridge for v3.0.31. Older public updaters only wait 10 seconds for
+/// One-time bridge for v3.0.32. Older public updaters only wait 10 seconds for
 /// their ready-file, so the automatic-update ZIP must stay small. The bridge
 /// app reports startup health first, then fetches only the large assets that
-/// actually changed between public v3.0.28 and R65.
+/// actually changed between public v3.0.28 and R66.
 /// </summary>
 internal static class ReleaseAssetBootstrapper
 {
-    internal const string ReleaseVersion = "3.0.31";
-    internal const string PakSha256 = "8b701ddef3d8150b97fc8a1f58f9622850fea295b794ef800a4ff5174d361207";
-    internal const long PakBytes = 127011651;
-    internal const string FullUpdaterSha256 = "bc8a96f2cc565f64c6513146a5af095e1ca8d5fec9235110204165fa9f21fc9d";
-    internal const long FullUpdaterBytes = 35129202;
+    internal const string ReleaseVersion = "3.0.32";
+    internal const string PakSha256 = "a08c46bee6f8c41d3dfba53cc8b503486f1c60224ed1bc3c2e83baf8ce366368";
+    internal const long PakBytes = 127003459;
+    internal const string FullUpdaterSha256 = "d694f87bc883ffd422e75e2afa8437bb119d2f8a0d1a0b8a15604fc5b64598fa";
+    internal const long FullUpdaterBytes = 35129020;
     internal const string FontPakSha256 = "4b4c64be3285218b7dcfb5523b7495fd06a506b13f7d00570f21e829da6b5fc4";
     internal const long FontPakBytes = 21914040;
     internal const string FontToolSha256 = "eebb566a63d567f65383b143baa41f8616479c581fe7ddab176732850e78c36c";
     internal const long FontToolBytes = 34680843;
 
     private const string PakUrl =
-        "https://github.com/WahuVN/Viet-Hoa-WuWa/releases/download/v3.0.31/Vietnamese_R65_99_P.pak";
+        "https://github.com/WahuVN/Viet-Hoa-WuWa/releases/download/v3.0.32/Vietnamese_R66_99_P.pak";
     private const string UpdaterUrl =
-        "https://github.com/WahuVN/Viet-Hoa-WuWa/releases/download/v3.0.31/VHWuWa.Updater-v3.0.31.exe";
+        "https://github.com/WahuVN/Viet-Hoa-WuWa/releases/download/v3.0.32/VHWuWa.Updater-v3.0.32.exe";
     private const string FontPakUrl =
-        "https://github.com/WahuVN/Viet-Hoa-WuWa/releases/download/v3.0.31/VietnameseFonts_B119_100_P.pak";
+        "https://github.com/WahuVN/Viet-Hoa-WuWa/releases/download/v3.0.32/VietnameseFonts_B119_100_P.pak";
     private const string FontToolUrl =
-        "https://github.com/WahuVN/Viet-Hoa-WuWa/releases/download/v3.0.31/font-weight-instance-v3.0.31.exe";
+        "https://github.com/WahuVN/Viet-Hoa-WuWa/releases/download/v3.0.32/font-weight-instance-v3.0.32.exe";
 
     private const string OldR29PakSha256 =
         "ef859fd0c3db9f191ef3bff13efaa684eb508c06d37dbb36e31e4a6a09cadcfc";
@@ -44,13 +44,16 @@ internal static class ReleaseAssetBootstrapper
     private const string OldR29MarkerSha3026 =
         "c79cf117914b137ac8128aeb78bb1d1ec63dd8124a170f371b0e220ac2e78420";
 
+    private const string OldR65PakSha256 =
+        "8b701ddef3d8150b97fc8a1f58f9622850fea295b794ef800a4ff5174d361207";
+
     internal sealed record Result(bool Success, bool Changed, string Message);
 
     internal static bool NeedsBootstrapQuick(string appDirectory)
     {
         if (Environment.GetEnvironmentVariable("VHWUWA_BOOTSTRAP_DISABLE") == "1") return false;
         var root = Path.GetFullPath(appDirectory);
-        var pak = Path.Combine(root, "content", "3.8.17", "Vietnamese_R65_99_P.pak");
+        var pak = Path.Combine(root, "content", "4.0.12", "Vietnamese_R66_99_P.pak");
         var updater = Path.Combine(root, "VHWuWa.Updater.exe");
         var fontPak = Path.Combine(root, "content", "font", "VietnameseFonts_B119_100_P.pak");
         var fontTool = Path.Combine(root, "tools", "font-weight-instance.exe");
@@ -67,7 +70,7 @@ internal static class ReleaseAssetBootstrapper
 
         var root = Path.GetFullPath(appDirectory)
             .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        var pak = Path.Combine(root, "content", "3.8.17", "Vietnamese_R65_99_P.pak");
+        var pak = Path.Combine(root, "content", "4.0.12", "Vietnamese_R66_99_P.pak");
         var updater = Path.Combine(root, "VHWuWa.Updater.exe");
         var fontPak = Path.Combine(root, "content", "font", "VietnameseFonts_B119_100_P.pak");
         var fontTool = Path.Combine(root, "tools", "font-weight-instance.exe");
@@ -113,11 +116,11 @@ internal static class ReleaseAssetBootstrapper
                 || !await MatchesAsync(updater, FullUpdaterBytes, FullUpdaterSha256, ct)
                 || !await MatchesAsync(fontPak, FontPakBytes, FontPakSha256, ct)
                 || !await MatchesAsync(fontTool, FontToolBytes, FontToolSha256, ct))
-                throw new InvalidDataException("Asset R65 sau bootstrap không khớp SHA-256.");
+                throw new InvalidDataException("Asset R66 sau bootstrap không khớp SHA-256.");
 
             return new Result(true, changed, changed
-                ? "Đã hoàn tất R65, font B119 và updater đầy đủ."
-                : "Asset R65/font/updater đã đầy đủ.");
+                ? "Đã hoàn tất R66, font B119 và updater đầy đủ."
+                : "Asset R66/font/updater đã đầy đủ.");
         }
         catch (Exception ex)
         {
@@ -144,7 +147,7 @@ internal static class ReleaseAssetBootstrapper
                 if (!Uri.TryCreate(source, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps)
                     throw new InvalidDataException("Nguồn bootstrap phải là file local hoặc HTTPS.");
                 using var client = new HttpClient { Timeout = TimeSpan.FromMinutes(15) };
-                client.DefaultRequestHeaders.UserAgent.ParseAdd("VHWuWa-Bridge/3.0.31");
+                client.DefaultRequestHeaders.UserAgent.ParseAdd("VHWuWa-Bridge/3.0.32");
                 using var response = await client.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, ct);
                 response.EnsureSuccessStatusCode();
                 await using var input = await response.Content.ReadAsStreamAsync(ct);
@@ -179,23 +182,23 @@ internal static class ReleaseAssetBootstrapper
 
     private static void EnsureReleaseMarker(string root)
     {
-        var marker = Path.Combine(root, "content", "r65-release.json");
+        var marker = Path.Combine(root, "content", "r66-release.json");
         Directory.CreateDirectory(Path.GetDirectoryName(marker)!);
         var json = """
 {
   "schema": 2,
-  "appVersion": "3.0.31",
-  "translationRelease": "R65",
-  "resourceVersion": "3.8.17",
-  "pakPath": "content/3.8.17/Vietnamese_R65_99_P.pak",
-  "pakSha256": "8b701ddef3d8150b97fc8a1f58f9622850fea295b794ef800a4ff5174d361207",
-  "pakBytes": 127011651,
+  "appVersion": "3.0.32",
+  "translationRelease": "R66",
+  "resourceVersion": "4.0.12",
+  "pakPath": "content/4.0.12/Vietnamese_R66_99_P.pak",
+  "pakSha256": "a08c46bee6f8c41d3dfba53cc8b503486f1c60224ed1bc3c2e83baf8ce366368",
+  "pakBytes": 127003459,
   "fontPakPath": "content/font/VietnameseFonts_B119_100_P.pak",
   "fontPakSha256": "4b4c64be3285218b7dcfb5523b7495fd06a506b13f7d00570f21e829da6b5fc4",
   "fontPakBytes": 21914040,
   "fontAssets": 10,
   "fontProfile": "B119_STYLED_VI_REAL_INK_LEXEND660",
-  "notes": "R65 FINAL7 clean EN-profile update (2026-12-13): bridge-safe PC release."
+  "notes": "R66 Vietnamese translation for resource 4.0.12 (2026-12-31): bridge-safe PC release."
 }
 """;
         File.WriteAllText(marker, json + Environment.NewLine, new UTF8Encoding(false));
@@ -210,6 +213,19 @@ internal static class ReleaseAssetBootstrapper
         changed |= DeleteIfOwned(oldPak, OldR29PakSha3026);
         changed |= DeleteIfOwned(oldMarker, OldR29MarkerSha256);
         changed |= DeleteIfOwned(oldMarker, OldR29MarkerSha3026);
+
+        // Public v3.0.31 (R65): only the exact shipped PAK is removed; its marker follows it.
+        var r65Dir = Path.Combine(root, "content", "3.8.17");
+        if (DeleteIfOwned(Path.Combine(r65Dir, "Vietnamese_R65_99_P.pak"), OldR65PakSha256))
+        {
+            changed = true;
+            try
+            {
+                File.Delete(Path.Combine(root, "content", "r65-release.json"));
+                if (!Directory.EnumerateFileSystemEntries(r65Dir).Any()) Directory.Delete(r65Dir);
+            }
+            catch { }
+        }
 
         var oldDir = Path.Combine(root, "content", "3.8.13");
         try

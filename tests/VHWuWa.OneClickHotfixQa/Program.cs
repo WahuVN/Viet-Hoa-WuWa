@@ -43,7 +43,7 @@ var compat = typeof(HomeViewModel).GetMethod("IsR29RuntimeVerifiedResource",
     BindingFlags.Static | BindingFlags.NonPublic)
     ?? throw new Exception("Missing R29 runtime compatibility helper");
 bool Compatible(string version) => (bool)(compat.Invoke(null, new object?[] { version }) ?? false);
-Require(Compatible("3.8.17"), "R65 source resource version must remain compatible");
-Require(!Compatible("3.8.15"), "Prior R29 runtime evidence must not be promoted to R65 verification");
+Require(Compatible("4.0.12"), "R66 source resource version must remain compatible");
+Require(!Compatible("3.8.15"), "Prior R29 runtime evidence must not be promoted to R66 verification");
 Require(!Compatible("3.8.18"), "Unknown future resource version must remain warning-only");
-Console.WriteLine("PASS R65_RUNTIME_VERIFIED_RESOURCE_STATUS");
+Console.WriteLine("PASS R66_RUNTIME_VERIFIED_RESOURCE_STATUS");

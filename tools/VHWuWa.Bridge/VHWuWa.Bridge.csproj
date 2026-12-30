@@ -13,9 +13,9 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>VHWuWa.Bridge</AssemblyName>
-    <Version>3.0.31</Version>
-    <FileVersion>3.0.31.0</FileVersion>
-    <AssemblyVersion>3.0.31.0</AssemblyVersion>
+    <Version>3.0.32</Version>
+    <FileVersion>3.0.32.0</FileVersion>
+    <AssemblyVersion>3.0.32.0</AssemblyVersion>
     <Product>VHWuWa Bridge</Product>
     <Company>WahuVN</Company>
   </PropertyGroup>
