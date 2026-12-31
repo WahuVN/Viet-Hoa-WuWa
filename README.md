@@ -11,8 +11,8 @@ Công cụ cài đặt và quản lý bản dịch tiếng Việt cho Wuthering 
 
 | Nền tảng | Phiên bản | Ghi chú |
 | --- | --- | --- |
-| **Windows PC** | [v3.0.29](https://github.com/WahuVN/Viet-Hoa-WuWa/releases/latest) | Dữ liệu **R65 / 3.8.17**, bản Tên Anh |
-| **Android** | [v0.2.0-alpha.36](https://github.com/WahuVN/VHWuWa-Mobile/releases) | Dữ liệu **R65 / 3.8.17**, yêu cầu Shizuku |
+| **Windows PC** | [v3.0.32](https://github.com/WahuVN/Viet-Hoa-WuWa/releases/latest) | Dữ liệu **R66 / 4.0.12**, bản Tên Anh |
+| **Android** | [v0.2.0-alpha.37](https://github.com/WahuVN/VHWuWa-Mobile/releases) | Dữ liệu **R66 / 4.0.12**, yêu cầu Shizuku |
 
 ## Cách cài đặt (PC)
 
